@@ -1,0 +1,14 @@
+{
+  "mae": 3.109,
+  "rmse": 4.972,
+  "baseline_mae": 2.106,
+  "baseline_rmse": 3.843,
+  "mae_improvement_pct": -47.6,
+  "train_samples": 268,
+  "test_samples": 68,
+  "horizon_hours": 24,
+  "future_total_kwh": 694.84,
+  "future_avg_kwh": 28.95,
+  "future_peak_kwh": 49.65,
+  "future_peak_kw": 49.65
+}

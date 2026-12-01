@@ -1,0 +1,22 @@
+# Render Blueprint — Deploy GridSense AI publicly with one click via GitHub
+services:
+  - type: web
+    name: gridsense-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: GRIDSENSE_AUTH_ENABLED
+        value: "true"
+      - key: GRIDSENSE_AUTH_SECRET_KEY
+        generateValue: true
+      - key: GRIDSENSE_API_BASE_URL
+        value: http://127.0.0.1:8000
+      - key: GRIDSENSE_DATABASE_URL
+        fromDatabase:
+          name: gridsense-db
+          property: connectionString
+
+databases:
+  - name: gridsense-db
+    plan: free

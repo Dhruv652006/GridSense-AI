@@ -1,0 +1,177 @@
+/* GridSense AI - Professional Dark Navy & Teal/Emerald Theme */
+
+/* Main app background */
+.stApp {
+    background-color: #0B1120;
+    color: #E2E8F0;
+}
+
+/* Sidebar styling */
+section[data-testid="stSidebar"] {
+    background-color: #0F172A;
+    border-right: 1px solid #1E293B;
+}
+
+section[data-testid="stSidebar"] .stRadio label {
+    color: #CBD5E1 !important;
+    font-weight: 500;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+}
+
+/* Typography headers */
+h1, h2, h3, h4 {
+    color: #F8FAFC !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em;
+}
+
+/* Brand header banner */
+.gs-header {
+    background: linear-gradient(135deg, #0F172A 0%, #132A3E 100%);
+    border: 1px solid #1E3A5F;
+    border-left: 4px solid #14B8A6;
+    border-radius: 10px;
+    padding: 1.15rem 1.4rem;
+    margin-bottom: 1.25rem;
+}
+
+.gs-header-title {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    margin: 0;
+}
+
+.gs-header-subtitle {
+    font-size: 0.92rem;
+    color: #94A3B8;
+    margin-top: 0.25rem;
+}
+
+/* KPI Metric Cards */
+.gs-kpi-card {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-top: 3px solid #14B8A6;
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+    margin-bottom: 0.75rem;
+}
+
+.gs-kpi-card.emerald {
+    border-top-color: #10B981;
+}
+
+.gs-kpi-card.amber {
+    border-top-color: #F59E0B;
+}
+
+.gs-kpi-card.rose {
+    border-top-color: #F43F5E;
+}
+
+.gs-kpi-label {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94A3B8;
+    margin-bottom: 0.35rem;
+}
+
+.gs-kpi-value {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    line-height: 1.2;
+}
+
+.gs-kpi-delta {
+    font-size: 0.8rem;
+    color: #2DD4BF;
+    margin-top: 0.3rem;
+}
+
+/* Status Badges */
+.gs-badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.gs-badge-normal {
+    background-color: rgba(16, 185, 129, 0.15);
+    color: #34D399;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.gs-badge-elevated {
+    background-color: rgba(245, 158, 11, 0.15);
+    color: #FBBF24;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.gs-badge-critical {
+    background-color: rgba(244, 63, 94, 0.15);
+    color: #FB7185;
+    border: 1px solid rgba(244, 63, 94, 0.4);
+}
+
+/* Recommendation & Info Panels */
+.gs-card {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+    margin-bottom: 0.85rem;
+}
+
+.gs-card-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #F1F5F9;
+    margin-bottom: 0.35rem;
+}
+
+.gs-card-meta {
+    font-size: 0.82rem;
+    color: #2DD4BF;
+    margin-bottom: 0.4rem;
+}
+
+.gs-card-body {
+    font-size: 0.9rem;
+    color: #CBD5E1;
+    line-height: 1.5;
+}
+
+/* Streamlit native metric & dataframe refinement */
+div[data-testid="stMetric"] {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+}
+
+div[data-testid="stDataFrame"] {
+    border: 1px solid #1E293B;
+    border-radius: 8px;
+}
+
+/* Buttons */
+.stButton > button {
+    border-radius: 8px;
+    font-weight: 600;
+    border: 1px solid #14B8A6;
+}
+
+.stDownloadButton > button {
+    border-radius: 8px;
+    font-weight: 600;
+    background-color: #0F766E;
+    color: #F8FAFC;
+    border: 1px solid #14B8A6;
+}
