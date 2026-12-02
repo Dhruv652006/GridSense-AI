@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from backend.api.v1 import (
     copilot,
     datasets,
     forecasts,
++
     health,
     jobs,
     observatory,
@@ -69,11 +71,20 @@ def bootstrap_initial_dataset() -> None:
             logger.info("Bootstrapped initial sample dataset with ML & optimization", extra={"dataset_id": ds.id})
 
 
+def _bootstrap_in_background() -> None:
+    try:
+        bootstrap_initial_dataset()
+    except Exception as exc:
+        logger.exception("Background dataset bootstrap failed: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     job_manager.ensure_started()
     init_db()
-    bootstrap_initial_dataset()
+    with SessionLocal() as db:
+        seed_default_users(db)
+    threading.Thread(target=_bootstrap_in_background, daemon=True).start()
     logger.info("GridSense AI backend started")
     yield
     job_manager.shutdown()
@@ -151,6 +162,5 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
 
     return app
-
 
 app = create_app()
