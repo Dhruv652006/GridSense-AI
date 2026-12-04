@@ -171,7 +171,7 @@ def page_dashboard(bundle: Dict[str, Any]) -> None:
         anom_count = len(anomalies_df) if anomalies_df is not None else 0
         st.markdown(
             render_kpi_card(
-                "Detected Anomalies",
+                "Unusuality Detected",
                 str(anom_count),
                 f"{(anom_count / max(1, len(series)) * 100):.1f}% of intervals",
                 "rose" if anom_count > 0 else "emerald",

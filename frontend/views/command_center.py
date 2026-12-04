@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import streamlit as st
 
-from frontend.api_client import fetch_overview, get_cache_version
+from frontend.api_client import enqueue_forecast_training, fetch_overview, get_cache_version
 from frontend.components.charts import (
     build_efficiency_gauges,
     build_forecast_figure,
@@ -16,6 +16,7 @@ from frontend.components.ui import (
     render_telemetry_strip,
     render_workspace_header,
     status_pill_html,
+    wait_for_job_ui,
 )
 
 
@@ -28,8 +29,8 @@ def render(dataset: dict) -> None:
         "warn" if "elevated" in k["building_status"].lower() else "ok"
     )
     render_workspace_header(
-        "Command Center",
-        f"Real-time operational pulse for {ov['dataset_name']} · Recent Trend: {k['trend_label']} ({k['trend_pct']:+.1f}%)",
+        "Home Dashboard",
+        f"Live energy summary for {ov['dataset_name']} · Recent Trend: {k['trend_label']} ({k['trend_pct']:+.1f}%)",
         badge_text=f"Status: {k['building_status']}",
         badge_variant=badge_var,
     )
@@ -38,32 +39,42 @@ def render(dataset: dict) -> None:
     actual_spark = [float(s["actual_kwh"]) for s in series if s.get("actual_kwh") is not None][-24:]
     pred_spark = [float(s["predicted_kwh"]) for s in series if s.get("predicted_kwh") is not None][-24:]
 
-    pred_val = f"{k['predicted_horizon_kwh']:,.1f} kWh" if k["predicted_horizon_kwh"] is not None else "Untrained"
-    pred_sub = f"Next {k['horizon_hours']}h AI projection" if k["horizon_hours"] else "Train in Forecast Lab"
+    pred_val = f"{k['predicted_horizon_kwh']:,.1f} kWh" if k["predicted_horizon_kwh"] is not None else "Not Trained"
+    pred_sub = f"Next {k['horizon_hours']}h AI prediction" if k["horizon_hours"] else "Train in Future Predictions"
 
     render_telemetry_strip(
         [
-            {"label": "Total Consumption", "value": f"{k['total_kwh']:,.1f} kWh", "sub": f"Avg {k['avg_daily_kwh']:,.0f} kWh/day", "accent": "cyan", "sparkline": actual_spark},
-            {"label": "Predicted Demand", "value": pred_val, "sub": pred_sub, "accent": "teal", "sparkline": pred_spark},
-            {"label": "Peak Demand", "value": f"{k['peak_kw']:.2f} kW", "sub": f"At {k['peak_timestamp']}", "accent": "amber"},
-            {"label": "Efficiency Score", "value": f"{k['efficiency_score']:.1f} / 100", "sub": f"Load factor {k['load_factor_pct']:.1f}%", "accent": "green"},
-            {"label": "Flagged Anomalies", "value": f"{k['anomaly_count']}", "sub": f"{k['critical_anomaly_count']} open high/critical", "accent": "coral" if k["critical_anomaly_count"] > 0 else "teal"},
-            {"label": "Est. Cost & Carbon", "value": f"${k['estimated_cost_usd']:,.0f}", "sub": f"{k['carbon_emissions_kg']:,.0f} kgCO2e net", "accent": "cyan"},
+            {"label": "Total Energy Used", "value": f"{k['total_kwh']:,.1f} kWh", "sub": f"Avg {k['avg_daily_kwh']:,.0f} kWh/day", "accent": "cyan", "sparkline": actual_spark},
+            {"label": "Predicted Usage", "value": pred_val, "sub": pred_sub, "accent": "teal", "sparkline": pred_spark},
+            {"label": "Highest Power", "value": f"{k['peak_kw']:.2f} kW", "sub": f"At {k['peak_timestamp']}", "accent": "amber"},
+            {"label": "Energy Score", "value": f"{k['efficiency_score']:.1f} / 100", "sub": f"Power steadiness {k['load_factor_pct']:.1f}%", "accent": "green"},
+            {"label": "Unusuality Detected", "value": f"{k['anomaly_count']}", "sub": f"{k['critical_anomaly_count']} need attention", "accent": "coral" if k["critical_anomaly_count"] > 0 else "teal"},
+            {"label": "Est. Bill & CO2", "value": f"${k['estimated_cost_usd']:,.0f}", "sub": f"{k['carbon_emissions_kg']:,.0f} kg CO2", "accent": "cyan"},
         ]
     )
+
+    if k["predicted_horizon_kwh"] is None:
+        c_msg, c_btn = st.columns([8, 4])
+        c_msg.info("No prediction model is trained for this dataset yet. Click the button to train it now.")
+        if c_btn.button("Train Prediction Model Now", type="primary", use_container_width=True):
+            job = enqueue_forecast_training(
+                ds_id, {"model_types": ["RandomForest", "XGBoost", "SeasonalETS"], "horizon_hours": 48}
+            )
+            if wait_for_job_ui(job["job_id"], label="Training AI prediction models"):
+                st.rerun()
 
     # Row 1: Demand Curve (with interactive window switcher) + Efficiency Gauge Cluster
     c_dem, c_gauge = st.columns([8, 4], gap="medium")
     with c_dem:
-        win_choice = st.radio("Demand Horizon Window", ["Last 48 pts", "Last 96 pts", "Full Window"], horizontal=True, index=1, label_visibility="collapsed")
-        sliced = series[-48:] if win_choice == "Last 48 pts" else (series[-96:] if win_choice == "Last 96 pts" else series)
+        win_choice = st.radio("Chart Time Window", ["Last 48 hrs", "Last 96 hrs", "All Data"], horizontal=True, index=1, label_visibility="collapsed")
+        sliced = series[-48:] if win_choice == "Last 48 hrs" else (series[-96:] if win_choice == "Last 96 hrs" else series)
         st.plotly_chart(
-            build_forecast_figure(sliced, title="Actual vs Predicted Building Demand (with 90% CI)", height=365),
+            build_forecast_figure(sliced, title="Actual vs. Predicted Electricity Usage", height=365),
             use_container_width=True,
         )
     with c_gauge:
         st.plotly_chart(build_efficiency_gauges(k["efficiency_score"], k["load_factor_pct"]), use_container_width=True)
-        st.markdown('<div class="gs-panel"><div class="gs-panel-title">AI Operational Insights</div>', unsafe_allow_html=True)
+        st.markdown('<div class="gs-panel"><div class="gs-panel-title">Smart Energy Tips</div>', unsafe_allow_html=True)
         for ins in ov["insights"][:2]:
             st.markdown(
                 f'<div class="gs-insight-item">'
@@ -81,13 +92,13 @@ def render(dataset: dict) -> None:
         if ov["sankey_nodes"] and ov["sankey_links"]:
             st.plotly_chart(build_sankey_figure(ov["sankey_nodes"], ov["sankey_links"]), use_container_width=True)
         else:
-            render_empty_state("Energy Flow Topology", "Zone-level energy flow links appear when zone telemetry is present.")
+            render_empty_state("Where Electricity Goes", "Room-by-room power flow appears when room/zone data is available.")
 
     with c_alerts:
-        st.markdown('<div class="gs-panel"><div class="gs-panel-title">Recent Anomaly & Grid Alerts</div>', unsafe_allow_html=True)
+        st.markdown('<div class="gs-panel"><div class="gs-panel-title">Recent Unusuality Detected</div>', unsafe_allow_html=True)
         alerts = ov["recent_alerts"]
         if not alerts:
-            render_empty_state("All Clear", "No anomalous consumption spikes or drops detected in this dataset.")
+            render_empty_state("All Clear", "No unusual power spikes or drops were found in this data.")
         else:
             for a in alerts[:5]:
                 pill = status_pill_html(a["severity"])
@@ -104,7 +115,7 @@ def render(dataset: dict) -> None:
         st.markdown("</div>", unsafe_allow_html=True)
 
     if z_snap:
-        st.markdown('<div class="gs-panel"><div class="gs-panel-title"><span>Live Multi-Floor Zone Telemetry Matrix</span><span style="font-size:0.78rem;color:var(--gs-muted);">Latest Interval Snapshot</span></div><div class="gs-zone-grid">', unsafe_allow_html=True)
+        st.markdown('<div class="gs-panel"><div class="gs-panel-title"><span>Live Power by Floor & Room</span><span style="font-size:0.78rem;color:var(--gs-muted);">Latest Reading</span></div><div class="gs-zone-grid">', unsafe_allow_html=True)
         cards = []
         for z in z_snap:
             util = float(z["utilization_pct"])
@@ -114,7 +125,7 @@ def render(dataset: dict) -> None:
                 f'<div class="gs-zone-head"><span>F{z["floor_number"]} · {html.escape(z["name"])}</span><span class="gs-zone-kw">{z["current_kw"]:.1f} kW</span></div>'
                 f'<div class="gs-bar-bg"><div class="gs-bar-fill" style="width:{min(100, util)}%;background:{col};"></div></div>'
                 f'<div class="gs-zone-meta">'
-                f'<span>Cap: {z["rated_kw"]:.0f} kW ({util:.0f}%)</span><span>{z["status"]}</span></div>'
+                f'<span>Max: {z["rated_kw"]:.0f} kW ({util:.0f}%)</span><span>{z["status"]}</span></div>'
                 f"</div>"
             )
         st.markdown("".join(cards) + "</div></div>", unsafe_allow_html=True)

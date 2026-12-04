@@ -9,11 +9,11 @@ from frontend.api_client import ask_copilot, fetch_copilot_history
 from frontend.components.ui import render_workspace_header
 
 SUGGESTED_PROMPTS = [
-    "Give me an executive summary of building performance",
-    "What anomalies were detected and what caused the worst spike?",
-    "How accurate is our active forecast model and what are the top SHAP drivers?",
-    "How much cost and peak kW can we save with optimization?",
-    "Break down our carbon footprint and top consuming zones",
+    "Give me a simple summary of how the building is using electricity",
+    "What unusual spikes were found and which one was the biggest?",
+    "How accurate are our future predictions and what affects power use most?",
+    "How much money and peak power can we save with our plan?",
+    "Show our CO2 emissions and which rooms use the most electricity",
 ]
 
 
@@ -21,17 +21,17 @@ def render(dataset: dict) -> None:
     ds_id = int(dataset["id"])
 
     render_workspace_header(
-        "AI Energy Copilot",
-        "Data-grounded analytical assistant querying live building telemetry, trained ML models, anomalies & optimization runs.",
-        badge_text="SQL & Model Grounded",
+        "AI Energy Assistant",
+        "Ask questions in plain English about your building's electricity, unusual spikes, predictions, savings, and CO2.",
+        badge_text="Uses Real Data",
         badge_variant="ok",
     )
 
-    st.markdown("**Quick Diagnostic Prompts**")
+    st.markdown("**Quick Questions (Click One)**")
     q_cols = st.columns(len(SUGGESTED_PROMPTS))
     triggered_prompt = None
     for idx, prompt_text in enumerate(SUGGESTED_PROMPTS):
-        short_lbl = ["Executive Summary", "Anomaly Root Cause", "Forecast & SHAP", "Cost & Peak Savings", "Carbon & Zones"][idx]
+        short_lbl = ["Building Summary", "Unusuality Detected", "Prediction Accuracy", "Money Saved", "CO2 & Top Rooms"][idx]
         if q_cols[idx].button(short_lbl, use_container_width=True):
             triggered_prompt = prompt_text
 
@@ -52,11 +52,11 @@ def render(dataset: dict) -> None:
             cites = msg.get("citations") or []
             if cites and msg["role"] == "assistant":
                 cite_str = ", ".join(f"{c.get('source')}" for c in cites)
-                st.caption(f"Verified sources: `{cite_str}`")
+                st.caption(f"Data checked: `{cite_str}`")
 
-    user_input = st.chat_input("Ask about building load, anomalies, ML accuracy, optimization savings, or carbon emissions...")
+    user_input = st.chat_input("Ask about electricity use, spikes, predictions, savings, or CO2...")
     prompt_to_send = triggered_prompt or user_input
     if prompt_to_send:
-        with st.spinner("Querying telemetry, models, and optimization ledger..."):
+        with st.spinner("Checking your building data and results..."):
             ask_copilot(ds_id, prompt_to_send)
         st.rerun()

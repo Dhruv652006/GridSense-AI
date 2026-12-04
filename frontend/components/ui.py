@@ -34,11 +34,11 @@ def _svg_sparkline(values: Optional[List[float]], stroke: str) -> str:
 def render_global_bar(dataset: Dict[str, Any], health: Dict[str, Any]) -> None:
     st.markdown(
         f'<div class="gs-global-bar">'
-        f'<div><span class="gs-live-dot"></span><span class="gs-gb-cyan">TELEMETRY ONLINE</span> · '
-        f'Node: <strong>{html.escape(str(dataset["name"]))}</strong></div>'
-        f'<div>Intervals: <strong>{dataset["unique_timestamps"]:,}</strong> · Step: <strong>{dataset["interval_hours"]}h</strong> · '
-        f'Range: <strong>{str(dataset["start_ts"])[:10]} → {str(dataset["end_ts"])[:10]}</strong></div>'
-        f'<div>Engine: <strong>v{html.escape(str(health["version"]))}</strong> · Queue: <strong>{health["active_jobs"]} active</strong></div>'
+        f'<div><span class="gs-live-dot"></span><span class="gs-gb-cyan">SYSTEM ONLINE</span> · '
+        f'Building Data: <strong>{html.escape(str(dataset["name"]))}</strong></div>'
+        f'<div>Readings: <strong>{dataset["unique_timestamps"]:,}</strong> · Every: <strong>{dataset["interval_hours"]}h</strong> · '
+        f'Dates: <strong>{str(dataset["start_ts"])[:10]} → {str(dataset["end_ts"])[:10]}</strong></div>'
+        f'<div>Version: <strong>v{html.escape(str(health["version"]))}</strong> · Running Tasks: <strong>{health["active_jobs"]} active</strong></div>'
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -128,5 +128,5 @@ def wait_for_job_ui(job_id: str, label: str = "Processing background job...") ->
             return None
         time.sleep(0.25)
     bar.empty()
-    st.warning("Job is still running in the background. Check Model Observatory for progress.")
+    st.warning("Task is still running in the background. Check Model Health for progress.")
     return None

@@ -33,7 +33,7 @@ from backend.core.config import settings
 from backend.core.jobs import job_manager
 from backend.core.logging import logger, request_id_ctx
 from backend.core.security import seed_default_users
-from backend.db.models import Dataset
+from backend.db.models import Anomaly, Dataset, ModelVersion, OptimizationRun
 from backend.db.session import SessionLocal, init_db
 from backend.schemas.ml import TrainForecastRequest
 from backend.schemas.phase4 import OptimizationRequest
@@ -47,12 +47,12 @@ from backend.services.optimization_service import solve_and_persist_optimization
 
 
 def bootstrap_initial_dataset() -> None:
-    """Ensure sample dataset & starter users exist if database is empty."""
+    """Ensure sample dataset, starter users, anomalies, ML models, and optimization exist."""
     ensure_sample_csv_exists()
     with SessionLocal() as db:
         seed_default_users(db)
-        count = int(db.scalar(select(func.count()).select_from(Dataset)) or 0)
-        if count == 0 and settings.sample_csv_path.exists():
+        ds = db.scalars(select(Dataset).order_by(Dataset.id)).first()
+        if ds is None and settings.sample_csv_path.exists():
             raw_df = pd.read_csv(settings.sample_csv_path)
             ds = persist_ingested_dataset(
                 db=db,
@@ -60,13 +60,38 @@ def bootstrap_initial_dataset() -> None:
                 source_type="sample",
                 raw_df=raw_df,
             )
-            detect_and_persist_anomalies(db, ds.id, contamination=0.03, z_threshold=3.0)
-            train_and_persist_models(
-                db,
-                ds,
-                TrainForecastRequest(model_types=["RandomForest", "XGBoost", "SeasonalETS"], horizon_hours=48),
+
+        if ds is not None:
+            anom_count = int(
+                db.scalar(select(func.count()).select_from(Anomaly).where(Anomaly.dataset_id == ds.id)) or 0
             )
-            solve_and_persist_optimization(db, ds.id, OptimizationRequest())
+            if anom_count == 0:
+                detect_and_persist_anomalies(db, ds.id, contamination=0.03, z_threshold=3.0)
+
+            model_count = int(
+                db.scalar(select(func.count()).select_from(ModelVersion).where(ModelVersion.dataset_id == ds.id)) or 0
+            )
+            if model_count == 0:
+                try:
+                    train_and_persist_models(
+                        db,
+                        ds,
+                        TrainForecastRequest(model_types=["RandomForest", "XGBoost", "SeasonalETS"], horizon_hours=48),
+                    )
+                except Exception as exc:
+                    logger.warning("Full bootstrap ML training fell back to RandomForest: %s", exc)
+                    train_and_persist_models(
+                        db,
+                        ds,
+                        TrainForecastRequest(model_types=["RandomForest"], horizon_hours=48),
+                    )
+
+            opt_count = int(
+                db.scalar(select(func.count()).select_from(OptimizationRun).where(OptimizationRun.dataset_id == ds.id)) or 0
+            )
+            if opt_count == 0:
+                solve_and_persist_optimization(db, ds.id, OptimizationRequest())
+
             logger.info("Bootstrapped initial sample dataset with ML & optimization", extra={"dataset_id": ds.id})
 
 

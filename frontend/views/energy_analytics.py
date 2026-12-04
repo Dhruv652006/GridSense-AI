@@ -24,45 +24,45 @@ def render(dataset: dict) -> None:
     pc = an["period_comparison"]
 
     render_workspace_header(
-        "Energy Analytics",
-        "Granular temporal trends, 3D demand terrain, load duration curves & zone/equipment EUI benchmarks.",
-        badge_text=f"Period Delta: {pc['half_delta_pct']:+.1f}%",
+        "Usage Charts",
+        "Compare weekday vs. weekend usage, hourly patterns, and which rooms or devices use the most electricity.",
+        badge_text=f"Change: {pc['half_delta_pct']:+.1f}%",
         badge_variant="info",
     )
 
     render_telemetry_strip(
         [
-            {"label": "Weekday Avg Load", "value": f"{pc['weekday_avg_kw']:.2f} kW", "sub": "Mon–Fri operational mean", "accent": "cyan"},
-            {"label": "Weekend Avg Load", "value": f"{pc['weekend_avg_kw']:.2f} kW", "sub": f"{pc['weekend_to_weekday_ratio_pct']:.1f}% of weekday load", "accent": "teal"},
-            {"label": "First Half Energy", "value": f"{pc['first_half_kwh']:,.0f} kWh", "sub": "Baseline monitoring half", "accent": "green"},
-            {"label": "Recent Half Energy", "value": f"{pc['second_half_kwh']:,.0f} kWh", "sub": f"{pc['half_delta_pct']:+.1f}% vs prior half", "accent": "amber" if pc["half_delta_pct"] > 5 else "green"},
+            {"label": "Weekday Avg Power", "value": f"{pc['weekday_avg_kw']:.2f} kW", "sub": "Mon–Fri average", "accent": "cyan"},
+            {"label": "Weekend Avg Power", "value": f"{pc['weekend_avg_kw']:.2f} kW", "sub": f"{pc['weekend_to_weekday_ratio_pct']:.1f}% of weekday power", "accent": "teal"},
+            {"label": "First Half Energy", "value": f"{pc['first_half_kwh']:,.0f} kWh", "sub": "Earlier half of dates", "accent": "green"},
+            {"label": "Second Half Energy", "value": f"{pc['second_half_kwh']:,.0f} kWh", "sub": f"{pc['half_delta_pct']:+.1f}% vs first half", "accent": "amber" if pc["half_delta_pct"] > 5 else "green"},
         ]
     )
 
-    tab_temp, tab_zones, tab_peak = st.tabs(["Temporal & 3D Terrain", "Zone & Equipment Benchmarks", "Peak & Load Duration"])
+    tab_temp, tab_zones, tab_peak = st.tabs(["Time & 3D Charts", "Rooms & Devices", "Peak Hours"])
 
     with tab_temp:
         p = get_palette()
-        gran = st.radio("Aggregation Granularity", ["Hourly Profile", "Daily Trend", "Weekly Trend", "Monthly Trend"], horizontal=True)
-        if gran == "Hourly Profile":
+        gran = st.radio("View By", ["Hourly Pattern", "Daily Total", "Weekly Total", "Monthly Total"], horizontal=True)
+        if gran == "Hourly Pattern":
             hp = an["hourly_profile"]
             fig = go.Figure()
-            fig.add_trace(go.Scatter(x=[r["label"] for r in hp], y=[r["peak_kw"] for r in hp], name="Peak kW", line=dict(color=p["amber"], dash="dot")))
+            fig.add_trace(go.Scatter(x=[r["label"] for r in hp], y=[r["peak_kw"] for r in hp], name="Highest kW", line=dict(color=p["amber"], dash="dot")))
             fig.add_trace(go.Scatter(x=[r["label"] for r in hp], y=[r["avg_kw"] for r in hp], name="Average kW", line=dict(color=p["accent"], width=2.6), fill="tozeroy", fillcolor=p["accent_soft"]))
-            fig.add_trace(go.Scatter(x=[r["label"] for r in hp], y=[r["min_kw"] for r in hp], name="Min kW", line=dict(color=p["green"], width=1.4)))
-            st.plotly_chart(style_fig(fig, title="24-Hour Diurnal Load Envelope (kW)", height=365), use_container_width=True)
-        elif gran == "Daily Trend":
+            fig.add_trace(go.Scatter(x=[r["label"] for r in hp], y=[r["min_kw"] for r in hp], name="Lowest kW", line=dict(color=p["green"], width=1.4)))
+            st.plotly_chart(style_fig(fig, title="24-Hour Power Pattern (kW)", height=365), use_container_width=True)
+        elif gran == "Daily Total":
             d = an["daily_series"]
             fig = go.Figure(go.Bar(x=[r["date"] for r in d], y=[r["total_kwh"] for r in d], marker_color=p["teal"], name="Daily kWh"))
-            st.plotly_chart(style_fig(fig, title="Daily Total Electricity Consumption (kWh)", height=365), use_container_width=True)
-        elif gran == "Weekly Trend":
+            st.plotly_chart(style_fig(fig, title="Daily Electricity Used (kWh)", height=365), use_container_width=True)
+        elif gran == "Weekly Total":
             w = an["weekly_series"]
             fig = go.Figure(go.Bar(x=[r["week"] for r in w], y=[r["total_kwh"] for r in w], marker_color=p["accent"], name="Weekly kWh"))
-            st.plotly_chart(style_fig(fig, title="Weekly Electricity Consumption (kWh)", height=365), use_container_width=True)
+            st.plotly_chart(style_fig(fig, title="Weekly Electricity Used (kWh)", height=365), use_container_width=True)
         else:
             m = an["monthly_series"]
             fig = go.Figure(go.Bar(x=[r["month"] for r in m], y=[r["total_kwh"] for r in m], marker_color=p["green"], name="Monthly kWh"))
-            st.plotly_chart(style_fig(fig, title="Monthly Electricity Consumption (kWh)", height=365), use_container_width=True)
+            st.plotly_chart(style_fig(fig, title="Monthly Electricity Used (kWh)", height=365), use_container_width=True)
 
         c_hm, c_3d = st.columns(2, gap="medium")
         with c_hm:
@@ -74,7 +74,7 @@ def render(dataset: dict) -> None:
         z_data = an["zone_comparison"]
         e_data = an["equipment_comparison"]
         if not z_data and not e_data:
-            render_empty_state("Single-Meter Dataset", "Upload a dataset with 'building_zone' and 'equipment' columns to unlock sub-meter comparisons.")
+            render_empty_state("Single Meter Only", "Upload a CSV with 'building_zone' and 'equipment' columns to compare rooms and devices.")
         else:
             c1, c2 = st.columns(2, gap="medium")
             with c1:
@@ -82,7 +82,7 @@ def render(dataset: dict) -> None:
                     df_z = pd.DataFrame(z_data)
                     fig_z = px.bar(df_z, x="total_kwh", y="zone", orientation="h", color="eui_kwh_per_sqm", color_continuous_scale="Tealgrn", text="share_pct")
                     fig_z.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-                    fig_z = style_fig(fig_z, title="Zone Consumption & Energy Use Intensity (kWh/m²)", height=390)
+                    fig_z = style_fig(fig_z, title="Electricity Used by Room & Area (kWh/m²)", height=390)
                     fig_z.update_layout(hovermode="y")
                     st.plotly_chart(fig_z, use_container_width=True)
                     st.dataframe(df_z, use_container_width=True, hide_index=True)
@@ -90,7 +90,7 @@ def render(dataset: dict) -> None:
                 if e_data:
                     df_e = pd.DataFrame(e_data)
                     fig_e = px.pie(df_e.head(10), values="total_kwh", names="equipment", hole=0.52, color_discrete_sequence=px.colors.sequential.Tealgrn)
-                    fig_e = style_fig(fig_e, title="Equipment End-Use Share (%)", height=390)
+                    fig_e = style_fig(fig_e, title="Electricity Share by Device (%)", height=390)
                     fig_e.update_layout(hovermode="closest")
                     st.plotly_chart(fig_e, use_container_width=True)
                     st.dataframe(df_e, use_container_width=True, hide_index=True)
@@ -111,4 +111,4 @@ def render(dataset: dict) -> None:
                     textposition="outside",
                 )
             )
-            st.plotly_chart(style_fig(fig_pk, title="Top 8 Peak Demand Hours (kW)", height=340), use_container_width=True)
+            st.plotly_chart(style_fig(fig_pk, title="Top 8 Highest Power Hours (kW)", height=340), use_container_width=True)

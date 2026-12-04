@@ -52,7 +52,7 @@ def build_efficiency_gauges(efficiency_score: float, load_factor_pct: float) -> 
             mode="gauge+number",
             value=efficiency_score,
             number={"suffix": "/100", "font": {"size": 24, "color": p["green"], "family": "JetBrains Mono"}},
-            title={"text": "Efficiency Index", "font": {"size": 13, "color": p["muted"]}},
+            title={"text": "Energy Score", "font": {"size": 13, "color": p["muted"]}},
             gauge={
                 "axis": {"range": [0, 100], "tickcolor": p["muted"]},
                 "bar": {"color": p["green"]},
@@ -73,7 +73,7 @@ def build_efficiency_gauges(efficiency_score: float, load_factor_pct: float) -> 
             mode="gauge+number",
             value=load_factor_pct,
             number={"suffix": "%", "font": {"size": 24, "color": p["accent"], "family": "JetBrains Mono"}},
-            title={"text": "Load Factor", "font": {"size": 13, "color": p["muted"]}},
+            title={"text": "Power Steadiness", "font": {"size": 13, "color": p["muted"]}},
             gauge={
                 "axis": {"range": [0, 100], "tickcolor": p["muted"]},
                 "bar": {"color": p["accent"]},
@@ -120,7 +120,7 @@ def build_sankey_figure(nodes: List[Dict[str, str]], links: List[Dict[str, Any]]
         )
     )
     fig.update_layout(
-        title=dict(text="Energy Flow Topology (Supply → Floors → End-Uses)", font=dict(size=15, color=p["text"]), x=0.01),
+        title=dict(text="Where Electricity Goes (Building → Floors → Uses)", font=dict(size=15, color=p["text"]), x=0.01),
         height=370,
         paper_bgcolor=p["surface"],
         font=dict(family="Inter, sans-serif", color=p["text"], size=12),
@@ -151,7 +151,7 @@ def build_forecast_figure(series: List[Dict[str, Any]], title: str = "Actual vs 
                 fill="toself",
                 fillcolor=p["accent_soft"],
                 line=dict(color="rgba(0,0,0,0)"),
-                name="90% Confidence Band",
+                name="Expected Range (90%)",
                 hoverinfo="skip",
             )
         )
@@ -160,10 +160,10 @@ def build_forecast_figure(series: List[Dict[str, Any]], title: str = "Actual vs 
         fig.add_trace(go.Scatter(x=ts, y=actual, mode="lines", name="Actual (kWh)", line=dict(color=p["green"], width=2.2)))
 
     if any(v is not None for v in pred):
-        fig.add_trace(go.Scatter(x=ts, y=pred, mode="lines", name="AI Forecast (kWh)", line=dict(color=p["accent"], width=2.2)))
+        fig.add_trace(go.Scatter(x=ts, y=pred, mode="lines", name="AI Prediction (kWh)", line=dict(color=p["accent"], width=2.2)))
 
     if any(v is not None for v in base):
-        fig.add_trace(go.Scatter(x=ts, y=base, mode="lines", name="Baseline Mean", line=dict(color=p["muted"], width=1.4, dash="dot")))
+        fig.add_trace(go.Scatter(x=ts, y=base, mode="lines", name="Normal Average", line=dict(color=p["muted"], width=1.4, dash="dot")))
 
     future_starts = [s["timestamp"] for s in series if s.get("is_future")]
     if future_starts:
@@ -187,21 +187,21 @@ def build_multimodel_overlay_figure(all_curves: Dict[str, List[Dict[str, Any]]])
         fig.add_trace(
             go.Scatter(x=ts, y=[pt["predicted_kwh"] for pt in pts], mode="lines", name=m_name, line=dict(color=palette.get(m_name, p["teal"]), width=1.9))
         )
-    return style_fig(fig, title="Multi-Model Overlay (Random Forest vs XGBoost vs Seasonal ETS)", height=360)
+    return style_fig(fig, title="Compare All Prediction Models", height=360)
 
 
 def build_parity_scatter(series: List[Dict[str, Any]], model_name: str) -> go.Figure:
     p = get_palette()
     paired = [s for s in series if s.get("actual_kwh") is not None and s.get("predicted_kwh") is not None]
     if not paired:
-        return style_fig(go.Figure(), title="Prediction Parity", height=320)
+        return style_fig(go.Figure(), title="How Close Predictions Were", height=320)
     act = [pt["actual_kwh"] for pt in paired]
     pred = [pt["predicted_kwh"] for pt in paired]
     lo, hi = min(min(act), min(pred)), max(max(act), max(pred))
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="Ideal 1:1", line=dict(color=p["muted"], dash="dash")))
+    fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="Perfect Match", line=dict(color=p["muted"], dash="dash")))
     fig.add_trace(go.Scatter(x=act, y=pred, mode="markers", name=model_name, marker=dict(color=p["accent"], size=6, opacity=0.75)))
-    fig = style_fig(fig, title=f"{model_name} — Actual vs Predicted Parity", height=320)
+    fig = style_fig(fig, title=f"{model_name} — How Close Predictions Were", height=320)
     fig.update_layout(hovermode="closest")
     fig.update_xaxes(title_text="Actual (kWh)")
     fig.update_yaxes(title_text="Predicted (kWh)")
@@ -225,7 +225,7 @@ def build_heatmap_figure(heatmap: Dict[str, Any]) -> go.Figure:
             colorbar=dict(title="kW", tickfont=dict(color=p["muted"])),
         )
     )
-    fig = style_fig(fig, title="Day-of-Week × Hour Demand Intensity Heatmap (kW)", height=360)
+    fig = style_fig(fig, title="Power Used by Day & Hour (kW)", height=360)
     fig.update_layout(hovermode="closest")
     return fig
 
@@ -239,7 +239,7 @@ def build_3d_load_surface(heatmap: Dict[str, Any]) -> go.Figure:
     )
     fig = go.Figure(data=[go.Surface(z=heatmap["z"], x=heatmap["hours"], y=heatmap["days"], colorscale=cscale, showscale=False)])
     fig.update_layout(
-        title=dict(text="3D Load Demand Terrain (Weekday × Hour × kW)", font=dict(size=15, color=p["text"]), x=0.01),
+        title=dict(text="3D Power Map (Day × Hour × kW)", font=dict(size=15, color=p["text"]), x=0.01),
         height=390,
         paper_bgcolor=p["surface"],
         font=dict(color=p["text"]),
@@ -267,9 +267,9 @@ def build_ldc_figure(ldc: List[Dict[str, Any]]) -> go.Figure:
             name="Power (kW)",
         )
     )
-    fig = style_fig(fig, title="Load Duration Curve (% of Time Exceeded)", height=340)
-    fig.update_xaxes(title_text="Time Exceeded (%)")
-    fig.update_yaxes(title_text="Power Demand (kW)")
+    fig = style_fig(fig, title="How Often Power Goes Above Each Level", height=340)
+    fig.update_xaxes(title_text="% of Time Above This Power")
+    fig.update_yaxes(title_text="Power Used (kW)")
     return fig
 
 
@@ -287,8 +287,8 @@ def build_shap_figure(shap_items: List[Dict[str, Any]]) -> go.Figure:
             textposition="outside",
         )
     )
-    fig = style_fig(fig, title="SHAP Feature Attribution & Directionality", height=360)
-    fig.update_xaxes(title_text="Contribution Share (%)")
+    fig = style_fig(fig, title="What Affects Electricity Use Most", height=360)
+    fig.update_xaxes(title_text="Impact Share (%)")
     fig.update_layout(hovermode="y")
     return fig
 
@@ -297,24 +297,24 @@ def build_optimization_figure(schedule: List[Dict[str, Any]]) -> go.Figure:
     p = get_palette()
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     hrs = [s["hour_label"] for s in schedule]
-    fig.add_trace(go.Scatter(x=hrs, y=[s["baseline_kw"] for s in schedule], name="Baseline Load (kW)", line=dict(color=p["muted"], width=2, dash="dash")), secondary_y=False)
+    fig.add_trace(go.Scatter(x=hrs, y=[s["baseline_kw"] for s in schedule], name="Normal Power (kW)", line=dict(color=p["muted"], width=2, dash="dash")), secondary_y=False)
     fig.add_trace(
-        go.Scatter(x=hrs, y=[s["optimized_kw"] for s in schedule], name="Optimized Grid Load (kW)", line=dict(color=p["green"], width=2.8), fill="tonexty", fillcolor=p["green_soft"]),
+        go.Scatter(x=hrs, y=[s["optimized_kw"] for s in schedule], name="Smart Planned Power (kW)", line=dict(color=p["green"], width=2.8), fill="tonexty", fillcolor=p["green_soft"]),
         secondary_y=False,
     )
     fig.add_trace(
-        go.Bar(x=hrs, y=[s["bess_net_kw"] for s in schedule], name="BESS Charge(+) / Discharge(-) kW", marker_color=[p["accent"] if s["bess_net_kw"] >= 0 else p["amber"] for s in schedule], opacity=0.65),
+        go.Bar(x=hrs, y=[s["bess_net_kw"] for s in schedule], name="Battery Charge(+) / Use(-) kW", marker_color=[p["accent"] if s["bess_net_kw"] >= 0 else p["amber"] for s in schedule], opacity=0.65),
         secondary_y=False,
     )
-    fig.add_trace(go.Scatter(x=hrs, y=[s["bess_soc_pct"] for s in schedule], name="Battery SOC (%)", line=dict(color=p["violet"], width=1.8)), secondary_y=True)
+    fig.add_trace(go.Scatter(x=hrs, y=[s["bess_soc_pct"] for s in schedule], name="Battery Level (%)", line=dict(color=p["violet"], width=1.8)), secondary_y=True)
 
     peak_labels = [s["hour_label"] for s in schedule if 14 <= int(s["hour_label"][:2]) <= 20]
     if peak_labels:
-        fig.add_vrect(x0=peak_labels[0], x1=peak_labels[-1], fillcolor="rgba(225, 29, 72, 0.08)", line_width=0, annotation_text="TOU Peak Window", annotation_position="top left")
+        fig.add_vrect(x0=peak_labels[0], x1=peak_labels[-1], fillcolor="rgba(225, 29, 72, 0.08)", line_width=0, annotation_text="Expensive Peak Hours", annotation_position="top left")
 
-    fig = style_fig(fig, title="24-Hour MILP Optimized Dispatch, TOU Window & Battery SOC", height=400)
+    fig = style_fig(fig, title="24-Hour Smart Power & Battery Plan", height=400)
     fig.update_yaxes(title_text="Power (kW)", secondary_y=False)
-    fig.update_yaxes(title_text="Battery SOC (%)", range=[0, 105], secondary_y=True, showgrid=False)
+    fig.update_yaxes(title_text="Battery Level (%)", range=[0, 105], secondary_y=True, showgrid=False)
     return fig
 
 
@@ -329,7 +329,7 @@ def build_cost_waterfall(latest: Dict[str, Any]) -> go.Figure:
         go.Waterfall(
             orientation="v",
             measure=["absolute", "relative", "relative", "total"],
-            x=["Baseline Daily Spend", "Peak Demand Shaving", "TOU & HVAC Shift", "Optimized Daily Spend"],
+            x=["Normal Daily Bill", "Lower Peak Fee", "Shift & AC Savings", "New Daily Bill"],
             y=[base, -peak_sav, -arb_sav, opt],
             text=[f"${base:.2f}", f"-${peak_sav:.2f}", f"-${arb_sav:.2f}", f"${opt:.2f}"],
             textposition="outside",
@@ -338,4 +338,4 @@ def build_cost_waterfall(latest: Dict[str, Any]) -> go.Figure:
             totals={"marker": {"color": p["accent"]}},
         )
     )
-    return style_fig(fig, title="Daily Utility Cost Waterfall ($/day)", height=340)
+    return style_fig(fig, title="How Your Daily Bill Goes Down ($/day)", height=340)

@@ -21,27 +21,27 @@ def render(dataset: dict) -> None:
     latest = fetch_latest_optimization(ds_id)
 
     render_workspace_header(
-        "Optimization Studio",
-        "SciPy HiGHS linear optimization for peak shaving, TOU tariff arbitrage, BESS dispatch & HVAC scheduling.",
-        badge_text=f"Solver: {latest['solver_status']}" if latest else "Ready to Solve",
+        "Save Power & Money",
+        "Create a smart daily plan to cut peak electricity bills, shift flexible tasks, and use battery storage.",
+        badge_text=f"Plan: {latest['solver_status']}" if latest else "Ready",
         badge_variant="ok" if latest else "info",
     )
 
     col_cfg, col_res = st.columns([4, 8], gap="medium")
     with col_cfg:
-        st.markdown('<div class="gs-panel"><div class="gs-panel-title">Constraint & Tariff Parameters</div>', unsafe_allow_html=True)
-        peak_rate = st.number_input("Peak Tariff (14:00–20:00, $/kWh)", 0.05, 1.00, 0.22, 0.01)
-        mid_rate = st.number_input("Mid Tariff ($/kWh)", 0.04, 0.80, 0.14, 0.01)
-        off_rate = st.number_input("Off-Peak Tariff (22:00–06:00, $/kWh)", 0.02, 0.50, 0.08, 0.01)
-        demand_chg = st.number_input("Peak Demand Charge ($/kW-mo)", 0.0, 60.0, 15.0, 1.0)
-        bess_cap = st.slider("Battery Storage Capacity (kWh)", 0, 800, 220, 20)
-        bess_kw = st.slider("Battery Max Power (kW)", 0, 250, 65, 5)
-        shift_pct = st.slider("Shiftable Flexible Load (%)", 0, 40, 18, 2)
-        hvac_pct = st.slider("Max Peak HVAC Setback Trim (%)", 0, 25, 12, 1)
-        use_cap = st.checkbox("Enforce Hard Peak Cap (kW)", value=False)
-        peak_cap = st.number_input("Target Peak Cap (kW)", 20.0, 2000.0, 135.0, 5.0) if use_cap else None
+        st.markdown('<div class="gs-panel"><div class="gs-panel-title">Electricity Prices & Battery Settings</div>', unsafe_allow_html=True)
+        peak_rate = st.number_input("Peak Hour Price (2 PM–8 PM, $/kWh)", 0.05, 1.00, 0.22, 0.01)
+        mid_rate = st.number_input("Normal Hour Price ($/kWh)", 0.04, 0.80, 0.14, 0.01)
+        off_rate = st.number_input("Night Price (10 PM–6 AM, $/kWh)", 0.02, 0.50, 0.08, 0.01)
+        demand_chg = st.number_input("Peak Power Fee ($/kW-mo)", 0.0, 60.0, 15.0, 1.0)
+        bess_cap = st.slider("Battery Size (kWh)", 0, 800, 220, 20)
+        bess_kw = st.slider("Battery Max Speed (kW)", 0, 250, 65, 5)
+        shift_pct = st.slider("Flexible Tasks You Can Move (%)", 0, 40, 18, 2)
+        hvac_pct = st.slider("Max Peak AC Reduction (%)", 0, 25, 12, 1)
+        use_cap = st.checkbox("Set Maximum Power Limit (kW)", value=False)
+        peak_cap = st.number_input("Max Power Limit (kW)", 20.0, 2000.0, 135.0, 5.0) if use_cap else None
 
-        if st.button("Solve Optimal Schedule (Async)", type="primary", use_container_width=True):
+        if st.button("Calculate Best Power Plan", type="primary", use_container_width=True):
             job = enqueue_optimization(
                 ds_id,
                 {
@@ -57,22 +57,22 @@ def render(dataset: dict) -> None:
                     "hvac_curtailment_pct": float(hvac_pct),
                 },
             )
-            done = wait_for_job_ui(job["job_id"], label="Running HiGHS Optimization Solver")
+            done = wait_for_job_ui(job["job_id"], label="Calculating best power plan")
             if done:
                 st.rerun()
         st.markdown("</div>", unsafe_allow_html=True)
 
     with col_res:
         if latest is None:
-            render_empty_state("No Optimization Run Yet", "Configure tariff & BESS constraints on the left and click Solve Optimal Schedule.")
+            render_empty_state("No Savings Plan Yet", "Set your prices and battery size on the left, then click Calculate Best Power Plan.")
             return
 
         render_telemetry_strip(
             [
-                {"label": "Daily Cost Savings", "value": f"${latest['cost_savings_usd']:.2f}", "sub": f"{latest['cost_savings_pct']:.1f}% vs baseline (${latest['baseline_cost_usd']:.2f})", "accent": "green"},
-                {"label": "Peak Demand Reduction", "value": f"-{latest['peak_reduction_kw']:.2f} kW", "sub": f"{latest['baseline_peak_kw']:.1f} → {latest['optimized_peak_kw']:.1f} kW", "accent": "cyan"},
-                {"label": "Energy Saved", "value": f"{latest['total_savings_kwh']:.1f} kWh/d", "sub": "From comfort-bounded setback", "accent": "teal"},
-                {"label": "Carbon Abatement", "value": f"{latest['carbon_saved_kg']:.1f} kg/d", "sub": "CO2e avoided via dispatch", "accent": "green"},
+                {"label": "Daily Money Saved", "value": f"${latest['cost_savings_usd']:.2f}", "sub": f"{latest['cost_savings_pct']:.1f}% less than ${latest['baseline_cost_usd']:.2f}", "accent": "green"},
+                {"label": "Peak Power Cut", "value": f"-{latest['peak_reduction_kw']:.2f} kW", "sub": f"{latest['baseline_peak_kw']:.1f} → {latest['optimized_peak_kw']:.1f} kW", "accent": "cyan"},
+                {"label": "Energy Saved", "value": f"{latest['total_savings_kwh']:.1f} kWh/d", "sub": "From smart AC settings", "accent": "teal"},
+                {"label": "CO2 Saved", "value": f"{latest['carbon_saved_kg']:.1f} kg/d", "sub": "Pollution avoided per day", "accent": "green"},
             ]
         )
 
@@ -82,7 +82,7 @@ def render(dataset: dict) -> None:
         with c_wf:
             st.plotly_chart(build_cost_waterfall(latest), use_container_width=True)
         with c_act:
-            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Recommended Control Actions</div>', unsafe_allow_html=True)
+            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Simple Steps to Save Power</div>', unsafe_allow_html=True)
             for act in latest["actions"]:
                 st.markdown(
                     f'<div class="gs-insight-item">'
@@ -94,5 +94,5 @@ def render(dataset: dict) -> None:
                 )
             st.markdown("</div>", unsafe_allow_html=True)
 
-        with st.expander("Inspect Hourly Dispatch Schedule Table"):
+        with st.expander("View Hour-by-Hour Plan Table"):
             st.dataframe(pd.DataFrame(latest["schedule"]), use_container_width=True, hide_index=True)

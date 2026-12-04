@@ -11,9 +11,9 @@ from frontend.components.ui import render_telemetry_strip, render_workspace_head
 
 def render(_dataset: dict) -> None:
     render_workspace_header(
-        "Access & User Management",
-        "Manage GridSense AI user accounts, RBAC roles (Admin / Operator / Viewer), and active access.",
-        badge_text="Admin Security Console",
+        "Users & Access",
+        "Manage login accounts and control who can edit data or only view dashboards.",
+        badge_text="Admin Settings",
         badge_variant="ok",
     )
 
@@ -25,15 +25,15 @@ def render(_dataset: dict) -> None:
     render_telemetry_strip(
         [
             {"label": "Total Accounts", "value": f"{len(users)}", "sub": f"{active_cnt} active accounts", "accent": "cyan"},
-            {"label": "Admins", "value": f"{admin_cnt}", "sub": "Full platform & dataset control", "accent": "green"},
-            {"label": "Operators", "value": f"{op_cnt}", "sub": "Twin, ML, triage & optimization", "accent": "teal"},
-            {"label": "Viewers", "value": f"{len(users) - admin_cnt - op_cnt}", "sub": "Read-only telemetry & downloads", "accent": "amber"},
+            {"label": "Admins", "value": f"{admin_cnt}", "sub": "Full access & user settings", "accent": "green"},
+            {"label": "Operators", "value": f"{op_cnt}", "sub": "Run tests, AI & savings plans", "accent": "teal"},
+            {"label": "Viewers", "value": f"{len(users) - admin_cnt - op_cnt}", "sub": "View charts & download reports", "accent": "amber"},
         ]
     )
 
     c_tbl, c_mgmt = st.columns([7, 5], gap="medium")
     with c_tbl:
-        st.markdown("### Registered Platform Users")
+        st.markdown("### Registered Users")
         df_u = pd.DataFrame(
             [
                 {
@@ -51,7 +51,7 @@ def render(_dataset: dict) -> None:
         st.dataframe(df_u, use_container_width=True, hide_index=True)
 
     with c_mgmt:
-        tab_new, tab_edit = st.tabs(["Provision User", "Update Role / Status"])
+        tab_new, tab_edit = st.tabs(["Add New User", "Change Role / Status"])
         with tab_new:
             with st.form("create_user_form"):
                 uname = st.text_input("Username", placeholder="e.g. jdoe")

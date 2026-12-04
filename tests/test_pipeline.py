@@ -33,7 +33,8 @@ def test_invalid_csv_validation() -> None:
         pass
 
 
-def test_full_sample_pipeline_and_persistence(tmp_db: Path) -> None:
+def test_full_sample_pipeline_and_persistence(tmp_path: Path) -> None:
+    tmp_db = tmp_path / "test_sample.db"
     raw_df, info = load_sample_dataset()
     assert not raw_df.empty
     assert info["has_zone"] and info["has_equipment"]
@@ -72,7 +73,8 @@ def test_full_sample_pipeline_and_persistence(tmp_db: Path) -> None:
     assert "Random Forest Test MAE" in report_md
 
 
-def test_minimal_two_column_csv_and_dirty_rows(tmp_db: Path) -> None:
+def test_minimal_two_column_csv_and_dirty_rows(tmp_path: Path) -> None:
+    tmp_db = tmp_path / "test_minimal.db"
     sim_df, _ = generate_simulated_data(days=15, interval_minutes=60, include_zones=False, seed=7)
     # Inject a duplicate, a negative value, and an invalid timestamp to verify preprocessing
     dirty_rows = pd.DataFrame(
@@ -105,14 +107,10 @@ def test_minimal_two_column_csv_and_dirty_rows(tmp_db: Path) -> None:
 
 
 if __name__ == "__main__":
-    test_db = PROJECT_ROOT / "data" / "test_verify.db"
-    if test_db.exists():
-        test_db.unlink()
-    try:
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
         test_invalid_csv_validation()
-        test_full_sample_pipeline_and_persistence(test_db)
-        test_minimal_two_column_csv_and_dirty_rows(test_db)
+        test_full_sample_pipeline_and_persistence(td_path)
+        test_minimal_two_column_csv_and_dirty_rows(td_path)
         print("ALL PIPELINE TESTS PASSED")
-    finally:
-        if test_db.exists():
-            test_db.unlink()

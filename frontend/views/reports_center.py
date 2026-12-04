@@ -24,42 +24,42 @@ def render(dataset: dict) -> None:
     ds_id = int(dataset["id"])
 
     render_workspace_header(
-        "Reports & Data Center",
-        "Manage building datasets, generate synthetic telemetry, and export executive PDF & CSV bundles asynchronously.",
-        badge_text=f"Active Dataset #{ds_id}",
+        "Upload & Reports",
+        "Upload your own electricity CSV file, create sample building data, and download PDF or CSV reports.",
+        badge_text=f"Using Data #{ds_id}",
         badge_variant="info",
     )
 
-    tab_exp, tab_data = st.tabs(["Export Reports (PDF / CSV / MD)", "Data Ingestion & Simulator"])
+    tab_exp, tab_data = st.tabs(["Download Reports (PDF / CSV)", "Upload CSV or Create Sample Data"])
 
     with tab_exp:
-        st.markdown("### Generate Analytical Report (Background Export)")
+        st.markdown("### Create a Downloadable Report")
         b1, b2, b3, b4, b5 = st.columns(5)
         triggers = [
-            (b1, "Executive PDF Report", "pdf"),
-            (b2, "Energy Series CSV", "csv_series"),
-            (b3, "Anomalies CSV", "csv_anomalies"),
-            (b4, "Forecasts CSV", "csv_forecasts"),
-            (b5, "Optimization CSV", "csv_optimization"),
+            (b1, "Summary PDF Report", "pdf"),
+            (b2, "Hourly Usage CSV", "csv_series"),
+            (b3, "Unusuality Detected CSV", "csv_anomalies"),
+            (b4, "Predictions CSV", "csv_forecasts"),
+            (b5, "Savings Plan CSV", "csv_optimization"),
         ]
         for col, label, r_type in triggers:
             if col.button(label, type="primary" if r_type == "pdf" else "secondary", use_container_width=True):
                 job = enqueue_report(ds_id, r_type)
-                done = wait_for_job_ui(job["job_id"], label=f"Generating {label}")
+                done = wait_for_job_ui(job["job_id"], label=f"Creating {label}")
                 if done:
-                    st.success(f"Generated: {done['result']['title']}")
+                    st.success(f"Ready: {done['result']['title']}")
                     st.rerun()
 
-        if st.button("Generate Markdown Audit Brief"):
+        if st.button("Create Text Summary (.md)"):
             job = enqueue_report(ds_id, "markdown")
-            done = wait_for_job_ui(job["job_id"], label="Generating Markdown Audit")
+            done = wait_for_job_ui(job["job_id"], label="Creating text summary")
             if done:
                 st.rerun()
 
-        st.markdown("### Available Downloads")
+        st.markdown("### Ready to Download")
         reports = fetch_reports(ds_id)
         if not reports:
-            st.info("No exported artifacts for this dataset yet. Click any export button above.")
+            st.info("No reports created yet. Click any button above to make one.")
         else:
             for r in reports[:12]:
                 c_info, c_dl = st.columns([9, 3])
@@ -83,31 +83,31 @@ def render(dataset: dict) -> None:
     with tab_data:
         c_up, c_sim = st.columns(2, gap="medium")
         with c_up:
-            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Upload Building Telemetry CSV</div>', unsafe_allow_html=True)
-            st.caption("Required columns: `timestamp`, `energy_consumption`. Optional: `building_zone`, `equipment`, `outdoor_temp_c`, `occupancy_pct`.")
-            up_file = st.file_uploader("Select CSV File", type=["csv"])
-            auto_enrich = st.checkbox("Auto-run anomaly scan & baseline ML training after upload", value=True)
-            if up_file is not None and st.button("Ingest Uploaded CSV", type="primary"):
+            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Upload Your Electricity CSV File</div>', unsafe_allow_html=True)
+            st.caption("Must include: `timestamp`, `energy_consumption`. Optional: `building_zone`, `equipment`, `outdoor_temp_c`, `occupancy_pct`.")
+            up_file = st.file_uploader("Choose CSV File", type=["csv"])
+            auto_enrich = st.checkbox("Automatically find spikes and train AI after upload", value=True)
+            if up_file is not None and st.button("Upload & Use This CSV", type="primary"):
                 res = upload_csv_dataset(up_file.name, up_file.getvalue())
                 new_id = res["dataset"]["id"]
                 if auto_enrich:
                     run_anomaly_detection(new_id, 0.03, 3.0)
                     job = enqueue_forecast_training(new_id, {"model_types": ["RandomForest", "XGBoost"], "horizon_hours": 48})
-                    wait_for_job_ui(job["job_id"], label="Training initial models on uploaded CSV")
+                    wait_for_job_ui(job["job_id"], label="Training AI models on your CSV")
                 st.session_state["active_dataset_id"] = new_id
-                st.success(f"Ingested dataset #{new_id}: {res['dataset']['name']}")
+                st.success(f"Uploaded dataset #{new_id}: {res['dataset']['name']}")
                 st.rerun()
             st.markdown("</div>", unsafe_allow_html=True)
 
         with c_sim:
-            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Generate Synthetic Smart Campus Dataset</div>', unsafe_allow_html=True)
-            sim_name = st.text_input("Dataset Name", value="Apex_Campus_Simulated.csv")
+            st.markdown('<div class="gs-panel"><div class="gs-panel-title">Create Sample Building Data</div>', unsafe_allow_html=True)
+            sim_name = st.text_input("Name", value="Apex_Campus_Simulated.csv")
             s1, s2 = st.columns(2)
-            sim_days = s1.slider("Days", 14, 120, 45)
-            sim_kw = s2.number_input("Base Load (kW)", 30.0, 1000.0, 155.0, 10.0)
-            sim_anom = st.slider("Injected Anomaly Rate", 0.01, 0.10, 0.03, 0.01)
-            sim_zones = st.checkbox("Include 4-Floor / 8-Zone / 16-Equipment Topology", value=True)
-            if st.button("Create & Enrich Simulated Dataset", type="primary"):
+            sim_days = s1.slider("Number of Days", 14, 120, 45)
+            sim_kw = s2.number_input("Normal Power (kW)", 30.0, 1000.0, 155.0, 10.0)
+            sim_anom = st.slider("Extra Spikes Rate", 0.01, 0.10, 0.03, 0.01)
+            sim_zones = st.checkbox("Include 4 Floors, 8 Rooms & 16 Devices", value=True)
+            if st.button("Create Sample Data", type="primary"):
                 res = simulate_new_dataset(
                     {
                         "name": sim_name,
@@ -122,14 +122,14 @@ def render(dataset: dict) -> None:
                 new_id = res["dataset"]["id"]
                 run_anomaly_detection(new_id, float(sim_anom), 3.0)
                 j_fc = enqueue_forecast_training(new_id, {"model_types": ["RandomForest", "XGBoost", "SeasonalETS"], "horizon_hours": 48})
-                wait_for_job_ui(j_fc["job_id"], label="Training ML models on simulated building")
+                wait_for_job_ui(j_fc["job_id"], label="Training AI models on sample data")
                 j_opt = enqueue_optimization(new_id, {})
-                wait_for_job_ui(j_opt["job_id"], label="Solving baseline MILP optimization")
+                wait_for_job_ui(j_opt["job_id"], label="Creating sample savings plan")
                 st.session_state["active_dataset_id"] = new_id
                 st.rerun()
             st.markdown("</div>", unsafe_allow_html=True)
 
-        st.markdown("### Registered Datasets")
+        st.markdown("### Saved Building Files")
         ds_list = fetch_datasets(get_cache_version())["items"]
         for d in ds_list:
             dc1, dc2 = st.columns([10, 2])

@@ -127,33 +127,50 @@ def compute_drift_report(
 def _compute_tree_shap(
     model: Any, X_sample: pd.DataFrame, feature_cols: List[str]
 ) -> List[Dict[str, Any]]:
-    """Compute mean |SHAP| feature importance using TreeExplainer."""
-    sample = X_sample.tail(min(96, len(X_sample)))
-    explainer = shap.TreeExplainer(model)
-    shap_vals = explainer.shap_values(sample)
-    if isinstance(shap_vals, list):
-        shap_vals = shap_vals[0]
-    shap_arr = np.asarray(shap_vals, dtype=float)
-    mean_abs = np.mean(np.abs(shap_arr), axis=0)
-    total = float(np.sum(mean_abs)) or 1.0
+    """Compute mean |SHAP| feature importance using TreeExplainer with safe fallback."""
+    sample = X_sample.tail(min(32, len(X_sample)))
+    try:
+        explainer = shap.TreeExplainer(model)
+        shap_vals = explainer.shap_values(sample, check_additivity=False)
+        if isinstance(shap_vals, list):
+            shap_vals = shap_vals[0]
+        shap_arr = np.asarray(shap_vals, dtype=float)
+        mean_abs = np.mean(np.abs(shap_arr), axis=0)
+        total = float(np.sum(mean_abs)) or 1.0
 
-    items = []
-    for idx, feat in enumerate(feature_cols):
-        val = float(mean_abs[idx])
-        feat_vals = sample[feat].values
-        corr = 0.0
-        if np.std(feat_vals) > 1e-9 and np.std(shap_arr[:, idx]) > 1e-9:
-            corr = float(np.corrcoef(feat_vals, shap_arr[:, idx])[0, 1])
-        items.append(
+        items = []
+        for idx, feat in enumerate(feature_cols):
+            val = float(mean_abs[idx])
+            feat_vals = sample[feat].values
+            corr = 0.0
+            if np.std(feat_vals) > 1e-9 and np.std(shap_arr[:, idx]) > 1e-9:
+                corr = float(np.corrcoef(feat_vals, shap_arr[:, idx])[0, 1])
+            items.append(
+                {
+                    "feature": feat,
+                    "mean_abs_shap": round(val, 4),
+                    "share_pct": round(val / total * 100.0, 1),
+                    "direction": "increases_load" if corr >= 0 else "reduces_load",
+                }
+            )
+        items.sort(key=lambda d: d["mean_abs_shap"], reverse=True)
+        return items
+    except Exception:
+        importances = getattr(model, "feature_importances_", None)
+        if importances is None:
+            return []
+        total = float(np.sum(importances)) or 1.0
+        items = [
             {
                 "feature": feat,
-                "mean_abs_shap": round(val, 4),
-                "share_pct": round(val / total * 100.0, 1),
-                "direction": "increases_load" if corr >= 0 else "reduces_load",
+                "mean_abs_shap": round(float(importances[idx]), 4),
+                "share_pct": round(float(importances[idx]) / total * 100.0, 1),
+                "direction": "increases_load",
             }
-        )
-    items.sort(key=lambda d: d["mean_abs_shap"], reverse=True)
-    return items
+            for idx, feat in enumerate(feature_cols)
+        ]
+        items.sort(key=lambda d: d["mean_abs_shap"], reverse=True)
+        return items
 
 
 def _recursive_tree_forecast(
@@ -391,7 +408,7 @@ def train_and_persist_models(
                 max_depth=req.rf_max_depth,
                 min_samples_leaf=2,
                 random_state=42,
-                n_jobs=-1,
+                n_jobs=1,
             )
             model.fit(X_train, y_train)
             test_pred = np.maximum(0.0, model.predict(X_test))
@@ -423,7 +440,7 @@ def train_and_persist_models(
                 subsample=0.85,
                 colsample_bytree=0.85,
                 random_state=42,
-                n_jobs=2,
+                n_jobs=1,
             )
             model.fit(X_train, y_train)
             test_pred = np.maximum(0.0, model.predict(X_test))

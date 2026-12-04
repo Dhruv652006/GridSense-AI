@@ -48,19 +48,19 @@ st.set_page_config(
 THEME_CSS_PATH = Path(__file__).resolve().parent / "styles" / "theme.css"
 
 BASE_WORKSPACES = [
-    ("Command Center", "01 · Command Center", command_center.render),
-    ("Digital Twin Studio", "02 · Digital Twin Studio", digital_twin_studio.render),
-    ("Energy Analytics", "03 · Energy Analytics", energy_analytics.render),
-    ("AI Forecast Lab", "04 · AI Forecast Lab", ai_forecast_lab.render),
-    ("Anomaly Intelligence", "05 · Anomaly Intelligence", anomaly_intelligence.render),
-    ("Optimization Studio", "06 · Optimization Studio", optimization_studio.render),
-    ("AI Energy Copilot", "07 · AI Energy Copilot", ai_energy_copilot.render),
-    ("Carbon Intelligence", "08 · Carbon Intelligence", carbon_intelligence.render),
-    ("Model Observatory", "09 · Model Observatory", model_observatory.render),
-    ("Reports Center", "10 · Reports Center", reports_center.render),
+    ("Command Center", "01 · Home Dashboard", command_center.render),
+    ("Digital Twin Studio", "02 · 3D Building View", digital_twin_studio.render),
+    ("Energy Analytics", "03 · Usage Charts", energy_analytics.render),
+    ("AI Forecast Lab", "04 · Future Predictions", ai_forecast_lab.render),
+    ("Anomaly Intelligence", "05 · Unusuality Detected", anomaly_intelligence.render),
+    ("Optimization Studio", "06 · Save Power & Money", optimization_studio.render),
+    ("AI Energy Copilot", "07 · AI Assistant", ai_energy_copilot.render),
+    ("Carbon Intelligence", "08 · Carbon Footprint", carbon_intelligence.render),
+    ("Model Observatory", "09 · Model Health", model_observatory.render),
+    ("Reports Center", "10 · Upload & Reports", reports_center.render),
 ]
 
-ADMIN_WORKSPACE = ("Access & Users", "11 · Access & Users", access_control.render)
+ADMIN_WORKSPACE = ("Access & Users", "11 · Users & Access", access_control.render)
 
 
 def _inject_theme() -> None:
@@ -94,10 +94,10 @@ def _render_login_portal() -> None:
         st.markdown(
             '<div class="gs-workspace-header" style="margin-top:0.5rem;">'
             '<div>'
-            '<div class="gs-ws-title">GRIDSENSE <span style="color:var(--gs-accent);">AI</span> · SECURE ACCESS</div>'
-            '<div class="gs-ws-sub">Smart Energy Digital Twin & Predictive Optimization Platform</div>'
+            '<div class="gs-ws-title">GRIDSENSE <span style="color:var(--gs-accent);">AI</span> · LOGIN</div>'
+            '<div class="gs-ws-sub">Smart Building Energy Tracker, Predictor & Saver</div>'
             "</div>"
-            '<div><span class="gs-pill gs-pill-info">JWT + RBAC</span></div>'
+            '<div><span class="gs-pill gs-pill-info">Login</span></div>'
             "</div>",
             unsafe_allow_html=True,
         )
@@ -107,7 +107,7 @@ def _render_login_portal() -> None:
             with st.form("gs_login_form"):
                 uname = st.text_input("Username", placeholder="admin / operator / viewer")
                 pwd = st.text_input("Password", type="password", placeholder="Enter password")
-                submitted = st.form_submit_button("Sign In to Command Center", type="primary", use_container_width=True)
+                submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
                 if submitted:
                     try:
                         res = login_user(uname, pwd)
@@ -117,11 +117,11 @@ def _render_login_portal() -> None:
                     except APIClientError as exc:
                         st.error(str(exc))
 
-            with st.expander("Starter Credentials (Role-Based Access)"):
+            with st.expander("Demo Accounts (Click to Sign In)"):
                 st.markdown(
-                    "- **Admin** (`admin` / `GridSense@2026`): Full access (upload/delete datasets, carbon settings, ML training, user management)\n"
-                    "- **Operator** (`operator` / `Operator@2026`): Run Twin simulations, ML training, anomaly triage, MILP optimizer & reports\n"
-                    "- **Viewer** (`viewer` / `Viewer@2026`): Read-only telemetry dashboards, AI Copilot queries & report downloads"
+                    "- **Admin** (`admin` / `GridSense@2026`): Full access (upload/delete data, change settings, train AI, manage users)\n"
+                    "- **Operator** (`operator` / `Operator@2026`): Run 3D building tests, train AI, review alerts, create savings plans & reports\n"
+                    "- **Viewer** (`viewer` / `Viewer@2026`): View charts, ask AI Assistant & download reports"
                 )
                 b1, b2, b3 = st.columns(3)
                 for col, lbl, u, p in [
@@ -193,7 +193,7 @@ def main() -> None:
         st.markdown(
             '<div class="gs-brand">'
             '<div class="gs-brand-title">GRIDSENSE <span class="gs-brand-accent">AI</span></div>'
-            '<div class="gs-brand-sub"><span class="gs-live-dot"></span>Command & Digital Twin</div>'
+            '<div class="gs-brand-sub"><span class="gs-live-dot"></span>Smart Building Energy</div>'
             "</div>",
             unsafe_allow_html=True,
         )
@@ -236,7 +236,7 @@ def main() -> None:
             st.session_state["active_dataset_id"] = current_id
 
         chosen_id = st.selectbox(
-            "Active Facility / Dataset",
+            "Choose Building Data",
             options=ds_ids,
             index=ds_ids.index(current_id),
             format_func=lambda i: f"#{i} · {ds_map[i]['name']}",
@@ -246,9 +246,9 @@ def main() -> None:
             st.rerun()
 
         active_ds = ds_map[chosen_id]
-        st.caption(f"Source: `{active_ds['source_type']}` · `{active_ds['unique_timestamps']:,}` pts")
+        st.caption(f"Source: `{active_ds['source_type']}` · `{active_ds['unique_timestamps']:,}` readings")
         c_sync, c_out = st.columns(2)
-        if c_sync.button("Sync Data", use_container_width=True):
+        if c_sync.button("Refresh Data", use_container_width=True):
             bump_cache_version()
             st.rerun()
         if auth_enabled and c_out.button("Sign Out", use_container_width=True):
