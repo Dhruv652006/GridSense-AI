@@ -189,5 +189,11 @@ def detect_and_persist_anomalies(
     if records:
         db.bulk_insert_mappings(Anomaly, records)
     db.commit()
+    try:
+        from backend.services.alert_service import evaluate_and_sync_alerts
+
+        evaluate_and_sync_alerts(db, dataset_id)
+    except Exception:
+        pass
     compute_cache.invalidate_dataset(dataset_id)
     return {"total_flagged": len(records), "severity_counts": sev_counts}

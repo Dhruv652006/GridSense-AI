@@ -47,4 +47,11 @@ Interactive OpenAPI/Swagger documentation is available at `http://127.0.0.1:8000
 | `GET` | `/api/v1/bills/analytics/summary` | Verified monthly billing analytics (kept separate from hourly interval data) |
 | `GET` | `/api/v1/bills/settings/providers` | (`Admin`) List prioritized electricity providers (BESCOM, MESCOM, HESCOM, GESCOM, CESC Karnataka, etc.) |
 | `PUT` | `/api/v1/bills/settings` | (`Admin`) Update retention days & upload size limits |
+| `GET` | `/api/v1/bills/tariffs` | List prioritized provider tariff schedules (`BESCOM`, `MESCOM`, `HESCOM`, `GESCOM`, `CESC_KA`) |
+| `PUT` | `/api/v1/bills/tariffs/{provider_code}` | (`Admin`/`Operator`) Configure provider-specific slab rates, fixed charges, and tax % |
+| `POST` | `/api/v1/bills/predict` | Estimate upcoming electricity consumption and utility bill from verified bills, historical telemetry & tariffs |
+| `GET` | `/api/v1/datasets/{id}/alerts` | Smart Energy Alerts summary (`active_alerts`, `high_priority_alerts`, `recent_history`, deduplication stats, config) |
+| `POST` | `/api/v1/datasets/{id}/alerts/evaluate` | (`Admin`/`Operator`) Evaluate threshold breaches, sudden consumption jumps & ensemble anomalies |
+| `PUT` | `/api/v1/datasets/{id}/alerts/config` | (`Admin`/`Operator`) Save configurable kWh/kW limits, surge % trigger, and duplicate suppression cooldown |
+| `PATCH` | `/api/v1/alerts/{alert_id}` | (`Admin`/`Operator`) Triage Smart Energy Alert (`Open`/`Investigating`/`Resolved`) & notes |
 | `GET` | `/api/v1/jobs/{job_id}` | Poll asynchronous background job status, progress %, and result |

@@ -498,3 +498,86 @@ class BillProviderConfig(Base):
     default_currency: Mapped[str] = mapped_column(String(16), default="INR", nullable=False)
     priority_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class AlertThresholdConfig(Base):
+    """Configurable Smart Energy Alert thresholds and deduplication window per dataset."""
+
+    __tablename__ = "alert_threshold_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dataset_id: Mapped[int] = mapped_column(
+        ForeignKey("datasets.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    max_kwh_threshold: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    max_kw_threshold: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sudden_increase_pct: Mapped[float] = mapped_column(Float, default=45.0, nullable=False)
+    cooldown_hours: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SmartEnergyAlert(Base):
+    """Persisted smart energy alerts with episode deduplication and optional location attribution."""
+
+    __tablename__ = "smart_energy_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dataset_id: Mapped[int] = mapped_column(
+        ForeignKey("datasets.id", ondelete="CASCADE"), nullable=False
+    )
+    source_anomaly_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("anomalies.id", ondelete="SET NULL"), nullable=True
+    )
+    alert_fingerprint: Mapped[str] = mapped_column(String(160), nullable=False)
+    alert_time: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    consumption_kwh: Mapped[float] = mapped_column(Float, nullable=False)
+    power_kw: Mapped[float] = mapped_column(Float, nullable=False)
+    threshold_kwh: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    baseline_kwh: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    increase_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+    severity: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="Open", nullable=False)
+    alert_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+
+    affected_floor: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    affected_zone: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    affected_equipment: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+
+    operator_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("idx_smart_alerts_dataset_status", "dataset_id", "status", "alert_time"),
+        Index("idx_smart_alerts_fingerprint", "dataset_id", "alert_fingerprint"),
+    )
+
+
+class ProviderTariffConfig(Base):
+    """Provider-specific electricity tariff schedules (prioritizing Karnataka DISCOMs)."""
+
+    __tablename__ = "provider_tariff_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    tariff_category: Mapped[str] = mapped_column(String(120), nullable=False)
+    country: Mapped[str] = mapped_column(String(80), nullable=False)
+    state_region: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    currency: Mapped[str] = mapped_column(String(16), default="INR", nullable=False)
+    slab_rates_json: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    fixed_charge: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    tax_pct: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    priority_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    source_note: Mapped[str] = mapped_column(String(255), default="Configured utility tariff", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

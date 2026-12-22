@@ -348,3 +348,51 @@ def update_bill_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
         res = _handle(c.put("/api/v1/bills/settings", json=payload))
     bump_cache_version()
     return res
+
+
+# --- Smart Energy Alert System ---
+def fetch_smart_alerts(dataset_id: int, cache_ver: int) -> Dict[str, Any]:
+    return _cached_get(f"/api/v1/datasets/{dataset_id}/alerts", (), _token_tag(), cache_ver)
+
+
+def evaluate_smart_alerts(dataset_id: int) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.post(f"/api/v1/datasets/{dataset_id}/alerts/evaluate"))
+    bump_cache_version()
+    return res
+
+
+def update_smart_alert_config(dataset_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.put(f"/api/v1/datasets/{dataset_id}/alerts/config", json=payload))
+    bump_cache_version()
+    return res
+
+
+def update_smart_alert_status(alert_id: int, status: str, operator_note: Optional[str]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(
+            c.patch(
+                f"/api/v1/alerts/{alert_id}",
+                json={"status": status, "operator_note": operator_note},
+            )
+        )
+    bump_cache_version()
+    return res
+
+
+# --- Electricity Bill Prediction & Tariffs ---
+def fetch_provider_tariffs(cache_ver: int) -> List[Dict[str, Any]]:
+    return _cached_get("/api/v1/bills/tariffs", (), _token_tag(), cache_ver)
+
+
+def update_provider_tariff(provider_code: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.put(f"/api/v1/bills/tariffs/{provider_code}", json=payload))
+    bump_cache_version()
+    return res
+
+
+def predict_electricity_bill(payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        return _handle(c.post("/api/v1/bills/predict", json=payload, timeout=30.0))

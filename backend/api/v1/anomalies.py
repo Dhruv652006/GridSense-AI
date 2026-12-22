@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.cache import compute_cache
 from backend.core.security import get_current_user, require_roles
-from backend.db.models import Anomaly
+from backend.db.models import Anomaly, SmartEnergyAlert
 from backend.db.repositories import (
     get_anomalies_paginated,
     get_dataset_or_none,
@@ -154,6 +154,13 @@ def update_anomaly_triage(
     anom.status = payload.status
     if payload.operator_note is not None:
         anom.operator_note = payload.operator_note
+    linked_alerts = list(
+        db.scalars(select(SmartEnergyAlert).where(SmartEnergyAlert.source_anomaly_id == anomaly_id)).all()
+    )
+    for sa in linked_alerts:
+        sa.status = payload.status
+        if payload.operator_note is not None:
+            sa.operator_note = payload.operator_note
     db.commit()
     db.refresh(anom)
     compute_cache.invalidate_dataset(anom.dataset_id)

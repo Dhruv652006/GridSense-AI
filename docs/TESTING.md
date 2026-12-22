@@ -7,6 +7,7 @@
 - `tests/test_phase4_opt_copilot_reports.py`: SciPy HiGHS LP optimization cost & peak reduction feasibility, grounded AI Energy Copilot citations, and background PDF/CSV/Markdown report generation & download.
 - `tests/test_phase5_e2e.py`: Vendored Three.js asset integrity, all frontend workspace imports, and strict chronological ML feature non-leakage verification.
 - `tests/test_bill_scanner.py`: AI Electricity Bill Scanner end-to-end tests (BESCOM/MESCOM/HESCOM/GESCOM/CESC Karnataka/Indian/International extraction accuracy, PDF/multi-page PDF/PNG/JPG/blurry/rotated preprocessing & OCR, duplicate/invalid/missing field validation, encryption & PII masking, Viewer/Operator/Admin RBAC, and verified monthly billing separation).
+- `tests/test_smart_alerts_and_bill_prediction.py`: Smart Energy Alert System (threshold breaches, sudden surge detection, ongoing anomaly deduplication, `Open`/`Investigating`/`Resolved` triage, RBAC, reliable-only floor/zone/equipment attribution) and Electricity Bill Prediction (Karnataka DISCOM priority, verified bill reuse, tariff config, optimization savings integration, no missing data fabrication).
 
 ## Running Automated Tests
 ```powershell

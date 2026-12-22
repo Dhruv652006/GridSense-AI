@@ -26,3 +26,6 @@ Persistence is powered by **SQLAlchemy 2.0** (`backend/db/models.py`, `backend/d
 - **`bill_field_verifications`** (`submission_id → bill_submissions.id` CASCADE): Per-field extracted/verified values, evidence snippets, confidence, and verification status.
 - **`bill_audit_logs`** (`submission_id → bill_submissions.id` CASCADE): Immutable audit trail of uploads, OCR runs, AI extractions, user edits, and confirmations.
 - **`bill_provider_configs`**: Prioritized Indian (`BESCOM`, `MESCOM`, `HESCOM`, `GESCOM`, `CESC_KA`) and international provider configurations.
+- **`alert_threshold_configs`** (`dataset_id → datasets.id` CASCADE, unique): Configurable max kWh/kW thresholds, sudden increase trigger %, and duplicate suppression cooldown hours.
+- **`smart_energy_alerts`** (`dataset_id → datasets.id` CASCADE, optional `source_anomaly_id → anomalies.id` SET NULL): Persisted Smart Energy Alerts with ongoing-episode deduplication (`alert_fingerprint`, `occurrence_count`), `Open`/`Investigating`/`Resolved` status, plain-English reason/explanation, and reliable-only `affected_floor`/`affected_zone`/`affected_equipment`.
+- **`provider_tariff_configs`**: Configurable provider-specific slab rates, fixed charges, and tax % (prioritizing `BESCOM`, `MESCOM`, `HESCOM`, `GESCOM`, `CESC_KA`).

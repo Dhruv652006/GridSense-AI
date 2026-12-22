@@ -13,10 +13,13 @@ from frontend.api_client import (
     fetch_anomalies,
     fetch_forecasts,
     fetch_observatory,
+    fetch_provider_tariffs,
     fetch_verified_billing_analytics,
     get_cache_version,
+    predict_electricity_bill,
     run_anomaly_detection,
     update_anomaly_status,
+    update_provider_tariff,
 )
 from frontend.components.charts import (
     build_3d_load_surface,
@@ -58,12 +61,13 @@ def render(dataset: dict) -> None:
             value=False,
         )
 
-    tab_usage, tab_pred, tab_unusual, tab_bills, tab_health = st.tabs(
+    tab_usage, tab_pred, tab_unusual, tab_bills, tab_bill_pred, tab_health = st.tabs(
         [
             "Usage Charts",
             "Future Predictions",
             "Unusuality Detected",
             "Verified Monthly Bills",
+            "Bill Prediction",
             "Model Performance",
         ]
     )
@@ -337,7 +341,206 @@ def render(dataset: dict) -> None:
             st.plotly_chart(style_fig(fig_b, title="Verified Monthly Electricity Consumption (kWh)", height=340), use_container_width=True)
             st.dataframe(periods_df, use_container_width=True, hide_index=True)
 
-    # --- TAB 5: MODEL PERFORMANCE ---
+    # --- TAB 5: ELECTRICITY BILL PREDICTION ---
+    with tab_bill_pred:
+        tariffs = fetch_provider_tariffs(get_cache_version())
+        tariff_codes = [t["provider_code"] for t in tariffs]
+        priority_labels = {t["provider_code"]: f"{t['provider_code']} — {t['display_name']}" for t in tariffs}
+        if "BESCOM" not in priority_labels:
+            priority_labels["BESCOM"] = "BESCOM"
+            tariff_codes.insert(0, "BESCOM")
+
+        st.info(
+            "Estimate your upcoming electricity bill using verified scanned bills, historical usage trends, and provider tariffs. "
+            "**Predicted estimates are clearly marked separately from actual verified bills and hourly usage data.**"
+        )
+
+        c_p1, c_p2, c_p3 = st.columns([5, 3, 4])
+        selected_provider = c_p1.selectbox(
+            "Electricity Provider (Karnataka DISCOMs prioritized)",
+            options=tariff_codes,
+            format_func=lambda code: priority_labels.get(code, code),
+            key=f"bill_pred_prov_{ds_id}",
+        )
+        billing_days_val = c_p2.slider(
+            "Next Billing Period (Days)",
+            min_value=7,
+            max_value=60,
+            value=30,
+            key=f"bill_pred_days_{ds_id}",
+        )
+        reuse_verified_rate = c_p3.checkbox(
+            "Reuse verified bill tariff if available",
+            value=True,
+            key=f"bill_pred_reuse_{ds_id}",
+        )
+
+        pred = predict_electricity_bill(
+            {
+                "provider_code": selected_provider,
+                "dataset_id": ds_id,
+                "billing_days": int(billing_days_val),
+                "use_verified_bill_tariff_if_available": bool(reuse_verified_rate),
+            }
+        )
+
+        for w_msg in pred.get("warnings", []):
+            st.warning(w_msg)
+
+        curr = pred.get("currency") or "INR"
+        pred_kwh_txt = f"{pred['predicted_kwh']:,.1f} kWh" if pred.get("predicted_kwh") is not None else "Unavailable"
+        range_txt = (
+            f"Expected range: {pred['predicted_kwh_low']:,.0f}–{pred['predicted_kwh_high']:,.0f} kWh"
+            if pred.get("predicted_kwh_low") is not None
+            else pred.get("consumption_source", "")
+        )
+        pred_amt_txt = (
+            f"{curr} {pred['predicted_total_amount']:,.2f} (Estimate)"
+            if pred.get("predicted_total_amount") is not None
+            else "Tariff Not Configured"
+        )
+        amt_sub = (
+            f"Energy {pred['predicted_energy_charges']:,.0f} + Fixed {pred['predicted_fixed_charges']:,.0f} + Tax {pred['predicted_taxes']:,.0f}"
+            if pred.get("predicted_energy_charges") is not None
+            else "Configure tariff or confirm a bill"
+        )
+        prev_txt = (
+            f"{curr} {pred['previous_actual_amount']:,.2f}"
+            if pred.get("previous_actual_amount") is not None
+            else (f"{pred['previous_actual_kwh']:,.1f} kWh" if pred.get("previous_actual_kwh") is not None else "No Actual Bill")
+        )
+        delta_sub = (
+            f"Predicted vs actual: {pred['delta_pct']:+.1f}% ({pred['delta_kwh']:+.1f} kWh)"
+            if pred.get("delta_pct") is not None and pred.get("delta_kwh") is not None
+            else "Actual verified bill comparison"
+        )
+        rec_sav = pred.get("recommendation_savings") or {}
+        sav_txt = (
+            f"{curr} {rec_sav['estimated_cost_saved']:,.2f}"
+            if rec_sav.get("available") and rec_sav.get("estimated_cost_saved") is not None
+            else (
+                f"-{rec_sav['estimated_kwh_saved']:,.1f} kWh"
+                if rec_sav.get("available") and rec_sav.get("estimated_kwh_saved") is not None
+                else "Not Estimated Yet"
+            )
+        )
+        sav_sub = (
+            f"With tips: ~{curr} {rec_sav['predicted_bill_after_savings']:,.2f}"
+            if rec_sav.get("predicted_bill_after_savings") is not None
+            else rec_sav.get("note", "")
+        )
+
+        render_telemetry_strip(
+            [
+                {"label": "Predicted Usage (Estimate)", "value": pred_kwh_txt, "sub": range_txt, "accent": "cyan"},
+                {"label": "Predicted Next Bill", "value": pred_amt_txt, "sub": amt_sub, "accent": "amber"},
+                {"label": "Previous Actual Bill", "value": prev_txt, "sub": delta_sub, "accent": "teal"},
+                {"label": "Potential Bill Savings", "value": sav_txt, "sub": sav_sub, "accent": "green"},
+            ]
+        )
+
+        trend_rows = pred.get("monthly_expenditure_trend", [])
+        if trend_rows:
+            tdf = pd.DataFrame(trend_rows)
+            p_pal = get_palette()
+            fig_col1, fig_col2 = st.columns([7, 5], gap="medium")
+            with fig_col1:
+                if tdf["amount"].notna().any():
+                    fig_spend = px.bar(
+                        tdf.dropna(subset=["amount"]),
+                        x="period_label",
+                        y="amount",
+                        color="kind",
+                        text="amount",
+                        color_discrete_map={
+                            "Actual Verified Bill": p_pal["teal"],
+                            "Predicted Upcoming Bill": p_pal["amber"],
+                        },
+                        labels={"period_label": "Billing Period", "amount": f"Amount ({curr})", "kind": "Type"},
+                    )
+                    fig_spend.update_traces(texttemplate="%{text:,.0f}", textposition="outside")
+                    st.plotly_chart(
+                        style_fig(fig_spend, title="Monthly Expenditure Trend: Actual vs. Predicted Bill", height=340),
+                        use_container_width=True,
+                    )
+                else:
+                    fig_kwh = px.bar(
+                        tdf.dropna(subset=["kwh"]),
+                        x="period_label",
+                        y="kwh",
+                        color="kind",
+                        color_discrete_map={
+                            "Actual Verified Bill": p_pal["teal"],
+                            "Predicted Upcoming Bill": p_pal["amber"],
+                        },
+                    )
+                    st.plotly_chart(
+                        style_fig(fig_kwh, title="Consumption Trend: Actual Bills vs. Predicted Next Cycle (kWh)", height=340),
+                        use_container_width=True,
+                    )
+            with fig_col2:
+                st.markdown("#### Actual vs. Predicted Comparison")
+                disp_cols = ["period_label", "kind", "kwh", "amount", "currency", "data_source"]
+                st.dataframe(
+                    tdf[disp_cols].rename(
+                        columns={
+                            "period_label": "Billing Period",
+                            "kind": "Record Type",
+                            "kwh": "Energy (kWh)",
+                            "amount": "Amount",
+                            "currency": "Currency",
+                            "data_source": "Source",
+                        }
+                    ),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+        c_fac, c_rec = st.columns(2, gap="medium")
+        with c_fac:
+            st.markdown("#### Factors Affecting This Prediction")
+            for fac in pred.get("factors", []):
+                st.markdown(f"- **{fac['factor']}** (`{fac['impact']}`): {fac['explanation']}")
+        with c_rec:
+            st.markdown("#### Estimated Savings from Recommendations")
+            if rec_sav.get("available"):
+                st.success(rec_sav.get("note", ""))
+                for act in rec_sav.get("actions", [])[:3]:
+                    st.markdown(f"- **{act.get('title', 'Recommendation')}** ({act.get('impact', '')})")
+            else:
+                st.info(rec_sav.get("note", "Run optimization recommendations in Save Energy to view savings."))
+
+        if is_privileged:
+            cur_t = next((t for t in tariffs if t["provider_code"] == selected_provider), None)
+            with st.expander(f"Provider Tariff Configuration — {selected_provider} (Operator / Admin)", expanded=False):
+                slabs_cur = (cur_t or {}).get("slab_rates") or [
+                    {"upto_kwh": 100.0, "rate_per_kwh": 4.75},
+                    {"upto_kwh": 200.0, "rate_per_kwh": 6.75},
+                    {"upto_kwh": None, "rate_per_kwh": 8.20},
+                ]
+                s1_rate = st.number_input("Slab 1 Rate (0–100 kWh)", min_value=0.0, value=float(slabs_cur[0]["rate_per_kwh"]), step=0.1, key=f"t_s1_{selected_provider}_{ds_id}")
+                s2_rate = st.number_input("Slab 2 Rate (101–200 kWh)", min_value=0.0, value=float(slabs_cur[1]["rate_per_kwh"] if len(slabs_cur) > 1 else slabs_cur[0]["rate_per_kwh"]), step=0.1, key=f"t_s2_{selected_provider}_{ds_id}")
+                s3_rate = st.number_input("Slab 3 Rate (Above 200 kWh)", min_value=0.0, value=float(slabs_cur[-1]["rate_per_kwh"]), step=0.1, key=f"t_s3_{selected_provider}_{ds_id}")
+                t_fixed = st.number_input("Monthly Fixed Charge", min_value=0.0, value=float((cur_t or {}).get("fixed_charge", 200.0)), step=10.0, key=f"t_fix_{selected_provider}_{ds_id}")
+                t_tax = st.number_input("Electricity Duty / Tax (%)", min_value=0.0, max_value=50.0, value=float((cur_t or {}).get("tax_pct", 9.0)), step=0.5, key=f"t_tax_{selected_provider}_{ds_id}")
+                if st.button(f"Save {selected_provider} Tariff Rates", type="primary", key=f"t_save_{selected_provider}_{ds_id}"):
+                    update_provider_tariff(
+                        selected_provider,
+                        {
+                            "slab_rates": [
+                                {"upto_kwh": 100.0, "rate_per_kwh": float(s1_rate)},
+                                {"upto_kwh": 200.0, "rate_per_kwh": float(s2_rate)},
+                                {"upto_kwh": None, "rate_per_kwh": float(s3_rate)},
+                            ],
+                            "fixed_charge": float(t_fixed),
+                            "tax_pct": float(t_tax),
+                            "source_note": f"Configured by {user.get('username', 'operator')}",
+                        },
+                    )
+                    st.success(f"Saved {selected_provider} tariff configuration.")
+                    st.rerun()
+
+    # --- TAB 6: MODEL PERFORMANCE ---
     with tab_health:
         obs = fetch_observatory(ds_id, get_cache_version())
         versions = obs["versions"]

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
 from backend.api.v1 import (
+    alerts,
     analytics,
     anomalies,
     auth,
@@ -34,11 +35,13 @@ from backend.core.config import settings
 from backend.core.jobs import job_manager
 from backend.core.logging import logger, request_id_ctx
 from backend.core.security import seed_default_users
-from backend.db.models import Anomaly, Dataset, ModelVersion, OptimizationRun
+from backend.db.models import Anomaly, Dataset, ModelVersion, OptimizationRun, SmartEnergyAlert
 from backend.db.session import SessionLocal, init_db
 from backend.schemas.ml import TrainForecastRequest
 from backend.schemas.phase4 import OptimizationRequest
+from backend.services.alert_service import evaluate_and_sync_alerts
 from backend.services.anomaly_service import detect_and_persist_anomalies
+from backend.services.bill_prediction_service import seed_provider_tariffs
 from backend.services.bill_service import seed_bill_providers
 from backend.services.ingestion_service import (
     ensure_sample_csv_exists,
@@ -54,6 +57,7 @@ def bootstrap_initial_dataset() -> None:
     with SessionLocal() as db:
         seed_default_users(db)
         seed_bill_providers(db)
+        seed_provider_tariffs(db)
         ds = db.scalars(select(Dataset).order_by(Dataset.id)).first()
         if ds is None and settings.sample_csv_path.exists():
             raw_df = pd.read_csv(settings.sample_csv_path)
@@ -70,6 +74,15 @@ def bootstrap_initial_dataset() -> None:
             )
             if anom_count == 0:
                 detect_and_persist_anomalies(db, ds.id, contamination=0.03, z_threshold=3.0)
+
+            alert_count = int(
+                db.scalar(
+                    select(func.count()).select_from(SmartEnergyAlert).where(SmartEnergyAlert.dataset_id == ds.id)
+                )
+                or 0
+            )
+            if alert_count == 0:
+                evaluate_and_sync_alerts(db, ds.id)
 
             model_count = int(
                 db.scalar(select(func.count()).select_from(ModelVersion).where(ModelVersion.dataset_id == ds.id)) or 0
@@ -112,6 +125,7 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as db:
         seed_default_users(db)
         seed_bill_providers(db)
+        seed_provider_tariffs(db)
     threading.Thread(target=_bootstrap_in_background, daemon=True).start()
     logger.info("GridSense AI backend started")
     yield
@@ -181,6 +195,7 @@ def create_app() -> FastAPI:
     app.include_router(bills.router)
     app.include_router(jobs.router)
     app.include_router(analytics.router)
+    app.include_router(alerts.router)
     app.include_router(twin.router)
     app.include_router(carbon.router)
     app.include_router(forecasts.router)

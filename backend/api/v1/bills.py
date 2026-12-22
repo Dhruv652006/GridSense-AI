@@ -16,11 +16,20 @@ from backend.schemas.bills import (
     BillConfirmRequest,
     BillExtractionResponse,
     BillHistoryResponse,
+    BillPredictionRequest,
+    BillPredictionResponse,
     BillProviderConfigOut,
     BillReviewRequest,
     BillSettingsUpdateRequest,
     BillStatusResponse,
     BillUploadResponse,
+    ProviderTariffOut,
+    ProviderTariffUpdateRequest,
+)
+from backend.services.bill_prediction_service import (
+    list_provider_tariffs,
+    predict_upcoming_bill,
+    update_provider_tariff,
 )
 from backend.services.bill_security import BillSecurityError
 from backend.services.bill_service import (
@@ -132,6 +141,33 @@ def update_bill_settings(
         "max_file_mb": settings.bill_max_file_mb,
         "purged_expired_bills": purged,
     }
+
+
+@router.get("/tariffs", response_model=List[ProviderTariffOut])
+def read_provider_tariffs(db: Session = Depends(get_db)) -> List[ProviderTariffOut]:
+    return [ProviderTariffOut(**row) for row in list_provider_tariffs(db)]
+
+
+@router.put(
+    "/tariffs/{provider_code}",
+    response_model=ProviderTariffOut,
+    dependencies=[Depends(require_roles("Admin", "Operator"))],
+)
+def save_provider_tariff(
+    provider_code: str,
+    payload: ProviderTariffUpdateRequest,
+    db: Session = Depends(get_db),
+) -> ProviderTariffOut:
+    return ProviderTariffOut(**update_provider_tariff(db, provider_code, payload))
+
+
+@router.post("/predict", response_model=BillPredictionResponse)
+def generate_bill_prediction(
+    payload: BillPredictionRequest,
+    current_user: Any = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BillPredictionResponse:
+    return predict_upcoming_bill(db, current_user=current_user, req=payload)
 
 
 @router.get("/{bill_id}/status", response_model=BillStatusResponse)
