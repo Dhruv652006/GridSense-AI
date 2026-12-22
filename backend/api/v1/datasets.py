@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+import pandas as pd
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
@@ -21,15 +22,22 @@ from backend.schemas.common import PaginatedResponse
 from backend.schemas.datasets import (
     DatasetIngestResponse,
     DatasetSummaryOut,
+    ManualDatasetRequest,
     ReadingRowOut,
     SimulateDatasetRequest,
 )
+from backend.schemas.ml import TrainForecastRequest
+from backend.schemas.phase4 import OptimizationRequest
+from backend.services.anomaly_service import detect_and_persist_anomalies
 from backend.services.ingestion_service import (
     DataValidationError,
     generate_simulated_dataset,
     persist_ingested_dataset,
     validate_csv_bytes,
+    validate_dataframe,
 )
+from backend.services.ml_pipeline import train_and_persist_models
+from backend.services.optimization_service import solve_and_persist_optimization
 
 router = APIRouter(
     prefix="/api/v1/datasets",
@@ -118,6 +126,45 @@ def simulate_dataset(
 
     compute_cache.invalidate_dataset(ds.id)
     return DatasetIngestResponse(dataset=_to_dataset_out(ds), ingestion_report=info)
+
+
+@router.post("/manual", response_model=DatasetIngestResponse, status_code=status.HTTP_201_CREATED)
+def create_manual_dataset(
+    payload: ManualDatasetRequest,
+    db: Session = Depends(get_db),
+) -> DatasetIngestResponse:
+    """Allow any signed-in user (including Viewers) to enter readings directly without a CSV file."""
+    rows = [r.model_dump() for r in payload.readings]
+    raw_df = pd.DataFrame(rows)
+    clean_name = payload.name.strip() or "My_Building_Readings"
+    try:
+        validated_df, validation_info = validate_dataframe(raw_df, source_name=clean_name)
+        ds = persist_ingested_dataset(db, name=clean_name, source_type="manual", raw_df=validated_df)
+    except DataValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if payload.auto_analyze:
+        try:
+            if ds.unique_timestamps >= 12:
+                detect_and_persist_anomalies(db, ds.id, contamination=0.05, z_threshold=2.8)
+        except Exception:
+            pass
+        try:
+            if ds.unique_timestamps >= 32:
+                train_and_persist_models(
+                    db,
+                    ds,
+                    TrainForecastRequest(model_types=["RandomForest"], horizon_hours=24),
+                )
+        except Exception:
+            pass
+        try:
+            solve_and_persist_optimization(db, ds.id, OptimizationRequest())
+        except Exception:
+            pass
+
+    compute_cache.invalidate_dataset(ds.id)
+    return DatasetIngestResponse(dataset=_to_dataset_out(ds), ingestion_report=validation_info)
 
 
 @router.delete("/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_roles("Admin"))])

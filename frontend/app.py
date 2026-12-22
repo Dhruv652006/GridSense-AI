@@ -57,7 +57,7 @@ BASE_WORKSPACES = [
     ("AI Energy Copilot", "07 · AI Assistant", ai_energy_copilot.render),
     ("Carbon Intelligence", "08 · Carbon Footprint", carbon_intelligence.render),
     ("Model Observatory", "09 · Model Health", model_observatory.render),
-    ("Reports Center", "10 · Upload & Reports", reports_center.render),
+    ("Reports Center", "10 · Enter Data & Reports", reports_center.render),
 ]
 
 ADMIN_WORKSPACE = ("Access & Users", "11 · Users & Access", access_control.render)
@@ -121,7 +121,7 @@ def _render_login_portal() -> None:
                 st.markdown(
                     "- **Admin** (`admin` / `GridSense@2026`): Full access (upload/delete data, change settings, train AI, manage users)\n"
                     "- **Operator** (`operator` / `Operator@2026`): Run 3D building tests, train AI, review alerts, create savings plans & reports\n"
-                    "- **Viewer** (`viewer` / `Viewer@2026`): View charts, ask AI Assistant & download reports"
+                    "- **Viewer** (`viewer` / `Viewer@2026`): View charts, type your own readings, ask AI Assistant & download reports"
                 )
                 b1, b2, b3 = st.columns(3)
                 for col, lbl, u, p in [

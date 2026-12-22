@@ -18,6 +18,19 @@ class SimulateDatasetRequest(BaseModel):
     seed: int = Field(default=42, ge=1, le=999999)
 
 
+class ManualReadingItem(BaseModel):
+    timestamp: str = Field(min_length=4, max_length=64)
+    energy_consumption: float = Field(gt=0.0, le=1_000_000.0)
+    building_zone: Optional[str] = Field(default=None, max_length=120)
+    equipment: Optional[str] = Field(default=None, max_length=120)
+
+
+class ManualDatasetRequest(BaseModel):
+    name: str = Field(default="My_Building_Readings", min_length=2, max_length=120)
+    readings: List[ManualReadingItem] = Field(min_length=10, max_length=5000)
+    auto_analyze: bool = True
+
+
 class DatasetSummaryOut(BaseModel):
     id: int
     name: str

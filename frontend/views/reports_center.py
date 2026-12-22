@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
+import pandas as pd
 import streamlit as st
 
 from frontend.api_client import (
@@ -15,22 +18,212 @@ from frontend.api_client import (
     get_cache_version,
     run_anomaly_detection,
     simulate_new_dataset,
+    submit_manual_dataset,
     upload_csv_dataset,
 )
 from frontend.components.ui import render_workspace_header, wait_for_job_ui
+
+
+def _default_manual_df() -> pd.DataFrame:
+    start = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=35)
+    rows = []
+    zones = ["Classroom_1", "Computer_Lab", "Main_Office"]
+    devices = ["AC_Unit", "Computers", "Lights"]
+    for i in range(36):
+        ts = start + timedelta(hours=i)
+        hr = ts.hour
+        base = 18.0 if (hr < 7 or hr >= 21) else 34.0
+        if i == 26:
+            base = 62.0  # example spike users can keep or edit
+        rows.append(
+            {
+                "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                "energy_consumption": round(base + (hr % 5) * 1.5, 2),
+                "building_zone": zones[i % len(zones)],
+                "equipment": devices[i % len(devices)],
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def render(dataset: dict) -> None:
     ds_id = int(dataset["id"])
 
     render_workspace_header(
-        "Upload & Reports",
-        "Upload your own electricity CSV file, create sample building data, and download PDF or CSV reports.",
+        "Enter Data & Reports",
+        "Put your own electricity numbers in seconds (no CSV or Excel needed) and download reports.",
         badge_text=f"Using Data #{ds_id}",
         badge_variant="info",
     )
 
-    tab_exp, tab_data = st.tabs(["Download Reports (PDF / CSV)", "Upload CSV or Create Sample Data"])
+    tab_manual, tab_exp, tab_data = st.tabs(
+        ["Enter My Own Data (Easy)", "Download Reports (PDF / CSV)", "Upload CSV (Admin)"]
+    )
+
+    with tab_manual:
+        st.markdown("### Put Your Own Electricity Data (Anyone Can Use This)")
+        st.caption("No Excel, no CSV file, and no Admin login needed. Pick the easiest way below:")
+
+        input_mode = st.radio(
+            "How do you want to enter your numbers?",
+            [
+                "Option A: Just Type 4 Daily Numbers (Easiest)",
+                "Option B: Type a List of Hourly Numbers (e.g. 20, 25, 30...)",
+                "Option C: Edit Table Row by Row",
+            ],
+            horizontal=False,
+        )
+
+        if input_mode == "Option A: Just Type 4 Daily Numbers (Easiest)":
+            m_name = st.text_input("Building Name", value="My_Building")
+            c1, c2, c3, c4 = st.columns(4)
+            morn_kwh = c1.number_input("Morning (6 AM–12 PM) kWh", min_value=1.0, max_value=5000.0, value=28.0, step=1.0)
+            aft_kwh = c2.number_input("Afternoon (12 PM–6 PM) kWh", min_value=1.0, max_value=5000.0, value=45.0, step=1.0)
+            eve_kwh = c3.number_input("Evening (6 PM–10 PM) kWh", min_value=1.0, max_value=5000.0, value=34.0, step=1.0)
+            night_kwh = c4.number_input("Night (10 PM–6 AM) kWh", min_value=1.0, max_value=5000.0, value=16.0, step=1.0)
+
+            d_col1, d_col2 = st.columns(2)
+            num_days = d_col1.slider("How many days?", min_value=2, max_value=30, value=7)
+            start_date = d_col2.date_input("Start Date", value=datetime.now().date() - timedelta(days=7))
+
+            if st.button("Use My Numbers Now", type="primary"):
+                start_dt = datetime.combine(start_date, datetime.min.time())
+                rows = []
+                for h_idx in range(num_days * 24):
+                    ts = start_dt + timedelta(hours=h_idx)
+                    hr = ts.hour
+                    if 6 <= hr < 12:
+                        val = morn_kwh
+                    elif 12 <= hr < 18:
+                        val = aft_kwh
+                    elif 18 <= hr < 22:
+                        val = eve_kwh
+                    else:
+                        val = night_kwh
+                    rows.append(
+                        {
+                            "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                            "energy_consumption": round(float(val), 2),
+                        }
+                    )
+                with st.spinner("Saving your numbers and running charts, spikes & AI predictions..."):
+                    res = submit_manual_dataset(
+                        {
+                            "name": m_name.strip() or "My_Building",
+                            "readings": rows,
+                            "auto_analyze": True,
+                        }
+                    )
+                new_id = res["dataset"]["id"]
+                st.session_state["active_dataset_id"] = new_id
+                st.success(f"Done! Your data (#{new_id}: {res['dataset']['name']}) is now active on Home Dashboard.")
+                st.rerun()
+
+        elif input_mode == "Option B: Type a List of Hourly Numbers (e.g. 20, 25, 30...)":
+            list_name = st.text_input("Name Your Data", value="My_Hourly_Numbers")
+            start_date_b = st.date_input("Starting Date", value=datetime.now().date() - timedelta(days=2))
+            raw_nums = st.text_area(
+                "Type your electricity numbers (kWh) separated by commas or spaces (at least 10 numbers; 32+ unlocks AI predictions):",
+                value="18, 17, 16, 16, 18, 22, 26, 31, 35, 38, 42, 45, 44, 43, 41, 39, 36, 33, 29, 25, 22, 20, 19, 18, 18, 17, 64, 17, 19, 23, 28, 34, 38, 41, 43, 42",
+                height=110,
+            )
+            if st.button("Analyze My Numbers", type="primary"):
+                tokens = [t.strip() for t in raw_nums.replace("\n", ",").replace(" ", ",").split(",") if t.strip()]
+                parsed_vals = []
+                bad_tokens = []
+                for tok in tokens:
+                    try:
+                        v = float(tok)
+                        if v > 0:
+                            parsed_vals.append(v)
+                        else:
+                            bad_tokens.append(tok)
+                    except ValueError:
+                        bad_tokens.append(tok)
+
+                if bad_tokens:
+                    st.error(f"Please type only positive numbers. Could not read: {', '.join(bad_tokens[:5])}")
+                elif len(parsed_vals) < 10:
+                    st.warning(f"Please enter at least 10 numbers (you entered {len(parsed_vals)}).")
+                else:
+                    start_dt = datetime.combine(start_date_b, datetime.min.time())
+                    rows = [
+                        {
+                            "timestamp": (start_dt + timedelta(hours=i)).strftime("%Y-%m-%d %H:%M:%S"),
+                            "energy_consumption": round(float(v), 3),
+                        }
+                        for i, v in enumerate(parsed_vals)
+                    ]
+                    with st.spinner("Saving your numbers and checking for unusual spikes..."):
+                        res = submit_manual_dataset(
+                            {
+                                "name": list_name.strip() or "My_Hourly_Numbers",
+                                "readings": rows,
+                                "auto_analyze": True,
+                            }
+                        )
+                    new_id = res["dataset"]["id"]
+                    st.session_state["active_dataset_id"] = new_id
+                    st.success(f"Done! Saved {len(parsed_vals)} readings (#{new_id}: {res['dataset']['name']}). Open Home Dashboard to view!")
+                    st.rerun()
+
+        else:
+            m_name = st.text_input("Give Your Data a Name", value="My_Building_Readings")
+            if "manual_editor_df" not in st.session_state:
+                st.session_state["manual_editor_df"] = _default_manual_df()
+
+            if st.button("Reset Table to Starter Numbers"):
+                st.session_state["manual_editor_df"] = _default_manual_df()
+                st.rerun()
+
+            edited_df = st.data_editor(
+                st.session_state["manual_editor_df"],
+                num_rows="dynamic",
+                use_container_width=True,
+                height=320,
+                column_config={
+                    "timestamp": st.column_config.TextColumn("Date & Time", required=True),
+                    "energy_consumption": st.column_config.NumberColumn(
+                        "Electricity Used (kWh)", min_value=0.1, step=0.5, required=True
+                    ),
+                    "building_zone": st.column_config.TextColumn("Room / Area (Optional)"),
+                    "equipment": st.column_config.TextColumn("Device (Optional)"),
+                },
+            )
+
+            if st.button("Save & Use My Table", type="primary"):
+                clean_rows = []
+                for _, r in edited_df.iterrows():
+                    ts_val = str(r.get("timestamp") or "").strip()
+                    en_val = pd.to_numeric(r.get("energy_consumption"), errors="coerce")
+                    if not ts_val or pd.isna(en_val) or float(en_val) <= 0:
+                        continue
+                    z_val = str(r.get("building_zone") or "").strip()
+                    e_val = str(r.get("equipment") or "").strip()
+                    clean_rows.append(
+                        {
+                            "timestamp": ts_val,
+                            "energy_consumption": float(en_val),
+                            "building_zone": z_val or None,
+                            "equipment": e_val or None,
+                        }
+                    )
+                if len(clean_rows) < 10:
+                    st.warning("Please enter at least 10 valid rows with Date & Time and positive kWh values.")
+                else:
+                    with st.spinner("Saving your data, checking unusual spikes, and updating charts..."):
+                        res = submit_manual_dataset(
+                            {
+                                "name": m_name.strip() or "My_Building_Readings",
+                                "readings": clean_rows,
+                                "auto_analyze": True,
+                            }
+                        )
+                    new_id = res["dataset"]["id"]
+                    st.session_state["active_dataset_id"] = new_id
+                    st.session_state["manual_editor_df"] = edited_df
+                    st.success(f"Saved your data (#{new_id}: {res['dataset']['name']})! Check Home Dashboard to see your results.")
+                    st.rerun()
 
     with tab_exp:
         st.markdown("### Create a Downloadable Report")

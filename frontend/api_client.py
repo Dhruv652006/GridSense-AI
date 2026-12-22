@@ -238,6 +238,13 @@ def simulate_new_dataset(payload: Dict[str, Any]) -> Dict[str, Any]:
     return res
 
 
+def submit_manual_dataset(payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.post("/api/v1/datasets/manual", json=payload, timeout=60.0))
+    bump_cache_version()
+    return res
+
+
 def delete_dataset(dataset_id: int) -> None:
     with _client() as c:
         _handle(c.delete(f"/api/v1/datasets/{dataset_id}"))

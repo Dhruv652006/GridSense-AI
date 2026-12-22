@@ -81,6 +81,25 @@ def test_unauthenticated_blocked_and_role_rbac(auth_client: TestClient) -> None:
     assert auth_client.post(f"/api/v1/datasets/{ds_id}/twin/simulate", headers=view_hdr, json={}).status_code == 403
     assert auth_client.get("/api/v1/auth/users", headers=view_hdr).status_code == 403
 
+    # Viewer CAN enter their own readings directly without CSV/Admin
+    manual_rows = [
+        {
+            "timestamp": f"2026-12-01 {h:02d}:00:00" if h < 24 else f"2026-12-02 {h - 24:02d}:00:00",
+            "energy_consumption": 25.0 + (h % 6) * 2.0,
+            "building_zone": "Room_1",
+            "equipment": "AC_Unit",
+        }
+        for h in range(36)
+    ]
+    man_res = auth_client.post(
+        "/api/v1/datasets/manual",
+        headers=view_hdr,
+        json={"name": "Viewer_Manual_Data", "readings": manual_rows, "auto_analyze": True},
+    )
+    assert man_res.status_code == 201
+    man_ds_id = man_res.json()["dataset"]["id"]
+    assert auth_client.get(f"/api/v1/datasets/{man_ds_id}/overview", headers=view_hdr).status_code == 200
+
     # Login as Operator -> allowed twin simulation, blocked (403) from Admin dataset deletion
     op_res = auth_client.post("/api/v1/auth/login", json={"username": "operator", "password": "Operator@2026"})
     assert op_res.status_code == 200
