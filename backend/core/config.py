@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     data_dir: Path = PROJECT_ROOT / "data"
     models_dir: Path = PROJECT_ROOT / "models"
     exports_dir: Path = PROJECT_ROOT / "data" / "exports"
+    bills_dir: Path = PROJECT_ROOT / "data" / "bills_private"
     static_dir: Path = PROJECT_ROOT / "frontend" / "static"
     sample_csv_path: Path = PROJECT_ROOT / "data" / "sample_energy_data.csv"
 
@@ -49,6 +50,16 @@ class Settings(BaseSettings):
     auth_secret_key: Optional[str] = None
     auth_token_expire_minutes: int = 480
 
+    # AI Electricity Bill Scanner & Security settings (env-configurable, never hardcoded)
+    bill_max_file_mb: int = 10
+    bill_max_pdf_pages: int = 8
+    bill_retention_days: int = 365
+    bill_encryption_key: Optional[str] = None
+    llm_api_key: Optional[str] = None
+    llm_api_base_url: str = "https://api.openai.com/v1"
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: int = 20
+
     @property
     def resolved_database_url(self) -> str:
         """Return configured database URL (normalizing Postgres schemes) or default SQLite URI."""
@@ -67,6 +78,7 @@ class Settings(BaseSettings):
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.models_dir.mkdir(parents=True, exist_ok=True)
         self.exports_dir.mkdir(parents=True, exist_ok=True)
+        self.bills_dir.mkdir(parents=True, exist_ok=True)
         self.static_dir.mkdir(parents=True, exist_ok=True)
 
 

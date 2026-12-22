@@ -25,21 +25,16 @@ from frontend.api_client import (
 from frontend.components.ui import render_global_bar, status_pill_html
 from frontend.theme import THEME_OPTIONS, build_theme_variables_css
 from frontend.views import (
-    access_control,
     ai_energy_copilot,
-    ai_forecast_lab,
-    anomaly_intelligence,
-    carbon_intelligence,
     command_center,
     digital_twin_studio,
-    energy_analytics,
-    model_observatory,
-    optimization_studio,
+    energy_insights,
     reports_center,
+    save_energy,
 )
 
 st.set_page_config(
-    page_title="GridSense AI | Energy Intelligence Command Center",
+    page_title="GridSense AI | Smart Building Energy",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -48,19 +43,13 @@ st.set_page_config(
 THEME_CSS_PATH = Path(__file__).resolve().parent / "styles" / "theme.css"
 
 BASE_WORKSPACES = [
-    ("Command Center", "01 · Home Dashboard", command_center.render),
-    ("Digital Twin Studio", "02 · 3D Building View", digital_twin_studio.render),
-    ("Energy Analytics", "03 · Usage Charts", energy_analytics.render),
-    ("AI Forecast Lab", "04 · Future Predictions", ai_forecast_lab.render),
-    ("Anomaly Intelligence", "05 · Unusuality Detected", anomaly_intelligence.render),
-    ("Optimization Studio", "06 · Save Power & Money", optimization_studio.render),
-    ("AI Energy Copilot", "07 · AI Assistant", ai_energy_copilot.render),
-    ("Carbon Intelligence", "08 · Carbon Footprint", carbon_intelligence.render),
-    ("Model Observatory", "09 · Model Health", model_observatory.render),
-    ("Reports Center", "10 · Enter Data & Reports", reports_center.render),
+    ("Overview", "01 · Overview", command_center.render),
+    ("Explore Building", "02 · Explore Building", digital_twin_studio.render),
+    ("Energy Insights", "03 · Energy Insights", energy_insights.render),
+    ("Save Energy", "04 · Save Energy", save_energy.render),
+    ("AI Assistant", "05 · AI Assistant", ai_energy_copilot.render),
+    ("Data & Reports", "06 · Data & Reports", reports_center.render),
 ]
-
-ADMIN_WORKSPACE = ("Access & Users", "11 · Users & Access", access_control.render)
 
 
 def _inject_theme() -> None:
@@ -121,7 +110,7 @@ def _render_login_portal() -> None:
                 st.markdown(
                     "- **Admin** (`admin` / `GridSense@2026`): Full access (upload/delete data, change settings, train AI, manage users)\n"
                     "- **Operator** (`operator` / `Operator@2026`): Run 3D building tests, train AI, review alerts, create savings plans & reports\n"
-                    "- **Viewer** (`viewer` / `Viewer@2026`): View charts, type your own readings, ask AI Assistant & download reports"
+                    "- **Viewer** (`viewer` / `Viewer@2026`): View dashboards, scan electricity bills, type readings, ask AI Assistant & download reports"
                 )
                 b1, b2, b3 = st.columns(3)
                 for col, lbl, u, p in [
@@ -182,8 +171,6 @@ def main() -> None:
         current_user = {"username": "local_admin", "full_name": "Local Workstation", "role": "Admin"}
 
     ws_list = list(BASE_WORKSPACES)
-    if current_user.get("role") == "Admin":
-        ws_list.append(ADMIN_WORKSPACE)
 
     ws_keys = [w[0] for w in ws_list]
     ws_labels = {w[0]: w[1] for w in ws_list}

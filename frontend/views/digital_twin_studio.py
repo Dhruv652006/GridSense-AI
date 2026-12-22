@@ -17,9 +17,12 @@ def render(dataset: dict) -> None:
     initial_state = fetch_twin_state(ds_id, None, get_cache_version())
     total_ts = int(initial_state["total_timestamps"])
 
+    user = st.session_state.get("gs_user") or {}
+    can_simulate = str(user.get("role", "Viewer")) in ("Admin", "Operator")
+
     render_workspace_header(
-        "3D Building View",
-        "Interactive 3D view of every floor and room. Test how AC, people, lights, and solar panels change power use.",
+        "Explore Building",
+        "Interactive 3D view of 4 floors, 8 rooms, and 16 devices. Inspect any room or test power-saving changes.",
         badge_text=f"Status: {initial_state['building_status']}",
         badge_variant="ok" if initial_state["building_status"] == "Optimal" else "warn",
     )
@@ -55,37 +58,45 @@ def render(dataset: dict) -> None:
     )
 
     col_3d, col_sim = st.columns([8, 4], gap="medium")
+    sim_res = None
+    solar_pv = 0.0
     with col_sim:
         st.markdown('<div class="gs-panel"><div class="gs-panel-title">What-If Power Simulator</div>', unsafe_allow_html=True)
-        sim_scope = st.radio("Apply Changes To", ["Entire Building", "Selected Zone Only"], horizontal=True)
-        hvac_sp = st.slider("AC Temperature (°C)", 18.0, 28.0, 22.5, 0.5)
-        ambient_delta = st.slider("Outside Weather Change (°C)", -8.0, 10.0, 0.0, 0.5)
-        occ_mult = st.slider("People Inside (Multiplier)", 0.25, 1.60, 1.00, 0.05)
-        light_dim = st.slider("Dim Lights to Save Power (%)", 0.0, 50.0, 0.0, 5.0)
-        solar_pv = st.slider("Rooftop Solar Power (kW)", 0.0, 180.0, 0.0, 5.0)
+        if not can_simulate:
+            st.info(
+                "Viewers can explore the 3D building, change time, and inspect all rooms & devices. "
+                "Sign in as Operator or Admin to run custom What-If simulations."
+            )
+        else:
+            sim_scope = st.radio("Apply Changes To", ["Entire Building", "Selected Zone Only"], horizontal=True)
+            hvac_sp = st.slider("AC Temperature (°C)", 18.0, 28.0, 22.5, 0.5)
+            ambient_delta = st.slider("Outside Weather Change (°C)", -8.0, 10.0, 0.0, 0.5)
+            occ_mult = st.slider("People Inside (Multiplier)", 0.25, 1.60, 1.00, 0.05)
+            light_dim = st.slider("Dim Lights to Save Power (%)", 0.0, 50.0, 0.0, 5.0)
+            solar_pv = st.slider("Rooftop Solar Power (kW)", 0.0, 180.0, 0.0, 5.0)
 
-        sim_payload = {
-            "ambient_temp_delta_c": ambient_delta,
-            "occupancy_multiplier": occ_mult,
-            "hvac_setpoint_c": hvac_sp,
-            "lighting_dim_pct": light_dim,
-            "solar_pv_kw": solar_pv,
-            "selected_zone_code": sel_zone_code if sim_scope == "Selected Zone Only" else None,
-            "timestamp_index": ts_idx,
-        }
-        sim_res = simulate_twin(ds_id, sim_payload)
+            sim_payload = {
+                "ambient_temp_delta_c": ambient_delta,
+                "occupancy_multiplier": occ_mult,
+                "hvac_setpoint_c": hvac_sp,
+                "lighting_dim_pct": light_dim,
+                "solar_pv_kw": solar_pv,
+                "selected_zone_code": sel_zone_code if sim_scope == "Selected Zone Only" else None,
+                "timestamp_index": ts_idx,
+            }
+            sim_res = simulate_twin(ds_id, sim_payload)
 
-        delta_color = "var(--gs-green)" if sim_res["delta_kw"] <= 0 else "var(--gs-coral)"
-        st.markdown(
-            f'<div class="gs-sim-box">'
-            f'<div class="gs-sim-label">New Estimated Grid Power</div>'
-            f'<div class="gs-sim-val">{sim_res["simulated_net_grid_kw"]:.2f} kW '
-            f'<span style="font-size:0.9rem;color:{delta_color};">({sim_res["delta_kw"]:+.2f} kW / {sim_res["delta_pct"]:+.1f}%)</span></div>'
-            f'<div style="font-size:0.8rem;color:var(--gs-text);margin-top:0.25rem;">Comfort: {sim_res["comfort_index"]}</div>'
-            f'<div style="font-size:0.78rem;color:var(--gs-muted);">Change per Hour: ${sim_res["hourly_cost_delta_usd"]:+.2f}/hr · {sim_res["hourly_carbon_delta_kg"]:+.2f} kg CO2/hr</div>'
-            f"</div>",
-            unsafe_allow_html=True,
-        )
+            delta_color = "var(--gs-green)" if sim_res["delta_kw"] <= 0 else "var(--gs-coral)"
+            st.markdown(
+                f'<div class="gs-sim-box">'
+                f'<div class="gs-sim-label">New Estimated Grid Power</div>'
+                f'<div class="gs-sim-val">{sim_res["simulated_net_grid_kw"]:.2f} kW '
+                f'<span style="font-size:0.9rem;color:{delta_color};">({sim_res["delta_kw"]:+.2f} kW / {sim_res["delta_pct"]:+.1f}%)</span></div>'
+                f'<div style="font-size:0.8rem;color:var(--gs-text);margin-top:0.25rem;">Comfort: {sim_res["comfort_index"]}</div>'
+                f'<div style="font-size:0.78rem;color:var(--gs-muted);">Change per Hour: ${sim_res["hourly_cost_delta_usd"]:+.2f}/hr · {sim_res["hourly_carbon_delta_kg"]:+.2f} kg CO2/hr</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
         st.markdown("</div>", unsafe_allow_html=True)
 
     with col_3d:

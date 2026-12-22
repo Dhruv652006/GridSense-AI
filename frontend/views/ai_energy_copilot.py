@@ -13,7 +13,7 @@ SUGGESTED_PROMPTS = [
     "What unusual spikes were found and which one was the biggest?",
     "How accurate are our future predictions and what affects power use most?",
     "How much money and peak power can we save with our plan?",
-    "Show our CO2 emissions and which rooms use the most electricity",
+    "Summarize my verified monthly electricity bills",
 ]
 
 
@@ -21,8 +21,8 @@ def render(dataset: dict) -> None:
     ds_id = int(dataset["id"])
 
     render_workspace_header(
-        "AI Energy Assistant",
-        "Ask questions in plain English about your building's electricity, unusual spikes, predictions, savings, and CO2.",
+        "AI Assistant",
+        "Ask questions in plain English about your building's electricity, unusual spikes, bills, predictions, and savings.",
         badge_text="Uses Real Data",
         badge_variant="ok",
     )
@@ -31,7 +31,7 @@ def render(dataset: dict) -> None:
     q_cols = st.columns(len(SUGGESTED_PROMPTS))
     triggered_prompt = None
     for idx, prompt_text in enumerate(SUGGESTED_PROMPTS):
-        short_lbl = ["Building Summary", "Unusuality Detected", "Prediction Accuracy", "Money Saved", "CO2 & Top Rooms"][idx]
+        short_lbl = ["Building Summary", "Unusuality Detected", "Predictions", "Energy Savings", "Verified Bills"][idx]
         if q_cols[idx].button(short_lbl, use_container_width=True):
             triggered_prompt = prompt_text
 
@@ -42,6 +42,8 @@ def render(dataset: dict) -> None:
             sdata = msg.get("structured_data") or {}
             if "top_anomalies" in sdata and sdata["top_anomalies"]:
                 st.dataframe(pd.DataFrame(sdata["top_anomalies"]), use_container_width=True, hide_index=True)
+            elif "confirmed_bills" in sdata and sdata["confirmed_bills"]:
+                st.dataframe(pd.DataFrame(sdata["confirmed_bills"]), use_container_width=True, hide_index=True)
             elif "shap_top" in sdata and sdata["shap_top"]:
                 st.dataframe(pd.DataFrame(sdata["shap_top"]), use_container_width=True, hide_index=True)
             elif "top_zones" in sdata and sdata["top_zones"]:

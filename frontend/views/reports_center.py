@@ -13,15 +13,18 @@ from frontend.api_client import (
     enqueue_forecast_training,
     enqueue_optimization,
     enqueue_report,
+    fetch_bill_providers,
     fetch_datasets,
     fetch_reports,
     get_cache_version,
     run_anomaly_detection,
     simulate_new_dataset,
     submit_manual_dataset,
+    update_bill_settings,
     upload_csv_dataset,
 )
 from frontend.components.ui import render_workspace_header, wait_for_job_ui
+from frontend.views import access_control, bill_scanner
 
 
 def _default_manual_df() -> pd.DataFrame:
@@ -48,17 +51,35 @@ def _default_manual_df() -> pd.DataFrame:
 
 def render(dataset: dict) -> None:
     ds_id = int(dataset["id"])
+    user = st.session_state.get("gs_user") or {}
+    role = str(user.get("role", "Viewer"))
+    is_admin = role == "Admin"
+    is_privileged = role in ("Admin", "Operator")
 
     render_workspace_header(
-        "Enter Data & Reports",
-        "Put your own electricity numbers in seconds (no CSV or Excel needed) and download reports.",
+        "Data & Reports",
+        "Scan electricity bills with AI, enter your own readings without CSV, upload CSV files, and download reports.",
         badge_text=f"Using Data #{ds_id}",
         badge_variant="info",
     )
 
-    tab_manual, tab_exp, tab_data = st.tabs(
-        ["Enter My Own Data (Easy)", "Download Reports (PDF / CSV)", "Upload CSV (Admin)"]
-    )
+    tab_names = [
+        "AI Electricity Bill Scanner",
+        "Enter My Own Data (No CSV)",
+        "Download Reports (PDF / CSV)",
+        "Upload CSV & Simulator",
+    ]
+    if is_admin:
+        tab_names.append("Advanced Settings (Admin)")
+
+    tabs = st.tabs(tab_names)
+    tab_scanner = tabs[0]
+    tab_manual = tabs[1]
+    tab_exp = tabs[2]
+    tab_data = tabs[3]
+
+    with tab_scanner:
+        bill_scanner.render(user_role=role)
 
     with tab_manual:
         st.markdown("### Put Your Own Electricity Data (Anyone Can Use This)")
@@ -227,27 +248,30 @@ def render(dataset: dict) -> None:
 
     with tab_exp:
         st.markdown("### Create a Downloadable Report")
-        b1, b2, b3, b4, b5 = st.columns(5)
-        triggers = [
-            (b1, "Summary PDF Report", "pdf"),
-            (b2, "Hourly Usage CSV", "csv_series"),
-            (b3, "Unusuality Detected CSV", "csv_anomalies"),
-            (b4, "Predictions CSV", "csv_forecasts"),
-            (b5, "Savings Plan CSV", "csv_optimization"),
-        ]
-        for col, label, r_type in triggers:
-            if col.button(label, type="primary" if r_type == "pdf" else "secondary", use_container_width=True):
-                job = enqueue_report(ds_id, r_type)
-                done = wait_for_job_ui(job["job_id"], label=f"Creating {label}")
-                if done:
-                    st.success(f"Ready: {done['result']['title']}")
-                    st.rerun()
+        if not is_privileged:
+            st.info("Viewers can download any generated reports below. Sign in as Operator or Admin to create new PDF/CSV exports.")
+        else:
+            b1, b2, b3, b4, b5 = st.columns(5)
+            triggers = [
+                (b1, "Summary PDF Report", "pdf"),
+                (b2, "Hourly Usage CSV", "csv_series"),
+                (b3, "Unusuality Detected CSV", "csv_anomalies"),
+                (b4, "Predictions CSV", "csv_forecasts"),
+                (b5, "Savings Plan CSV", "csv_optimization"),
+            ]
+            for col, label, r_type in triggers:
+                if col.button(label, type="primary" if r_type == "pdf" else "secondary", use_container_width=True):
+                    job = enqueue_report(ds_id, r_type)
+                    done = wait_for_job_ui(job["job_id"], label=f"Creating {label}")
+                    if done:
+                        st.success(f"Ready: {done['result']['title']}")
+                        st.rerun()
 
-        if st.button("Create Text Summary (.md)"):
-            job = enqueue_report(ds_id, "markdown")
-            done = wait_for_job_ui(job["job_id"], label="Creating text summary")
-            if done:
-                st.rerun()
+            if st.button("Create Text Summary (.md)"):
+                job = enqueue_report(ds_id, "markdown")
+                done = wait_for_job_ui(job["job_id"], label="Creating text summary")
+                if done:
+                    st.rerun()
 
         st.markdown("### Ready to Download")
         reports = fetch_reports(ds_id)
@@ -274,6 +298,13 @@ def render(dataset: dict) -> None:
                 )
 
     with tab_data:
+        if not is_admin:
+            st.info(
+                "CSV uploads and synthetic campus generation require Admin access. "
+                "Viewers can still scan electricity bills in 'AI Electricity Bill Scanner' or enter numbers in 'Enter My Own Data (No CSV)'."
+            )
+            return
+
         c_up, c_sim = st.columns(2, gap="medium")
         with c_up:
             st.markdown('<div class="gs-panel"><div class="gs-panel-title">Upload Your Electricity CSV File</div>', unsafe_allow_html=True)
@@ -335,3 +366,22 @@ def render(dataset: dict) -> None:
                 if st.session_state.get("active_dataset_id") == d["id"]:
                     st.session_state.pop("active_dataset_id", None)
                 st.rerun()
+
+    if is_admin:
+        with tabs[4]:
+            st.markdown("### Bill Scanner Providers & Retention Settings (Admin)")
+            try:
+                provs = fetch_bill_providers()
+                st.dataframe(pd.DataFrame(provs), use_container_width=True, hide_index=True)
+            except Exception as exc:
+                st.warning(f"Could not load providers: {exc}")
+
+            c_ret1, c_ret2, c_ret3 = st.columns(3)
+            ret_days = c_ret1.number_input("Document Retention (Days)", min_value=7, max_value=3650, value=365)
+            max_mb = c_ret2.number_input("Max Bill Size (MB)", min_value=1, max_value=25, value=10)
+            if c_ret3.button("Save Bill Settings & Clean Expired", type="primary"):
+                res_s = update_bill_settings({"retention_days": int(ret_days), "max_file_mb": int(max_mb)})
+                st.success(f"Updated settings. Expired bills purged: {res_s['purged_expired_bills']}")
+
+            st.divider()
+            access_control.render(dataset)

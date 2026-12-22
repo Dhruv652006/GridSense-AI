@@ -1,14 +1,14 @@
 {
-  "mae": 2.557,
-  "rmse": 4.746,
-  "baseline_mae": 2.238,
-  "baseline_rmse": 4.586,
-  "mae_improvement_pct": -14.3,
+  "mae": 2.379,
+  "rmse": 4.639,
+  "baseline_mae": 2.248,
+  "baseline_rmse": 4.393,
+  "mae_improvement_pct": -5.8,
   "train_samples": 268,
   "test_samples": 68,
   "horizon_hours": 24,
-  "future_total_kwh": 685.7,
-  "future_avg_kwh": 28.57,
-  "future_peak_kwh": 54.91,
-  "future_peak_kw": 54.91
+  "future_total_kwh": 681.86,
+  "future_avg_kwh": 28.41,
+  "future_peak_kwh": 54.32,
+  "future_peak_kw": 54.32
 }

@@ -277,3 +277,74 @@ def download_report_bytes(report_id: int) -> bytes:
 def fetch_job(job_id: str) -> Dict[str, Any]:
     with _client() as c:
         return _handle(c.get(f"/api/v1/jobs/{job_id}"))
+
+
+# --- AI Electricity Bill Scanner ---
+def upload_bill_document(filename: str, content_bytes: bytes, content_type: str = "application/octet-stream") -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(
+            c.post(
+                "/api/v1/bills/upload",
+                files={"file": (filename, content_bytes, content_type)},
+                timeout=60.0,
+            )
+        )
+    bump_cache_version()
+    return res
+
+
+def fetch_bill_status(bill_id: int) -> Dict[str, Any]:
+    with _client() as c:
+        return _handle(c.get(f"/api/v1/bills/{bill_id}/status"))
+
+
+def fetch_bill_extraction(bill_id: int) -> Dict[str, Any]:
+    with _client() as c:
+        return _handle(c.get(f"/api/v1/bills/{bill_id}/extraction"))
+
+
+def review_bill_extraction(bill_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.put(f"/api/v1/bills/{bill_id}/review", json=payload))
+    bump_cache_version()
+    return res
+
+
+def confirm_bill_submission(bill_id: int, confirm_accurate: bool = True, note: Optional[str] = None) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(
+            c.post(
+                f"/api/v1/bills/{bill_id}/confirm",
+                json={"confirm_accurate": confirm_accurate, "note": note},
+            )
+        )
+    bump_cache_version()
+    return res
+
+
+def fetch_bill_history(cache_ver: int) -> Dict[str, Any]:
+    return _cached_get("/api/v1/bills/history", (), _token_tag(), cache_ver)
+
+
+def fetch_bill_preview_bytes(bill_id: int) -> bytes:
+    with _client() as c:
+        resp = c.get(f"/api/v1/bills/{bill_id}/document", timeout=30.0)
+        if resp.status_code >= 400:
+            raise APIClientError(f"Preview unavailable ({resp.status_code})")
+        return resp.content
+
+
+def fetch_verified_billing_analytics(cache_ver: int) -> Dict[str, Any]:
+    return _cached_get("/api/v1/bills/analytics/summary", (), _token_tag(), cache_ver)
+
+
+def fetch_bill_providers() -> List[Dict[str, Any]]:
+    with _client() as c:
+        return _handle(c.get("/api/v1/bills/settings/providers"))
+
+
+def update_bill_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
+    with _client() as c:
+        res = _handle(c.put("/api/v1/bills/settings", json=payload))
+    bump_cache_version()
+    return res

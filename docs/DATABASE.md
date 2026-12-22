@@ -21,3 +21,8 @@ Persistence is powered by **SQLAlchemy 2.0** (`backend/db/models.py`, `backend/d
 - **`copilot_messages`** (`dataset_id → datasets.id` CASCADE): Persisted Copilot chat history with source citations and structured data payloads.
 - **`generated_reports`** (`dataset_id → datasets.id` CASCADE): Exported PDF, Markdown, and CSV artifact paths and byte sizes.
 - **`background_jobs`**: Persistent async job queue tracking status, progress %, stage, and result/error JSON.
+- **`bill_submissions`** (`user_id → users.id` CASCADE): Encrypted electricity bill submissions, duplicate SHA-256 & bill fingerprints, processing/confirmation statuses, data quality, and verified monthly summary fields.
+- **`bill_extractions`** (`submission_id → bill_submissions.id` CASCADE, unique): Masked OCR text, preprocessing metadata, extracted JSON, user-reviewed JSON, validation warnings, and overall confidence.
+- **`bill_field_verifications`** (`submission_id → bill_submissions.id` CASCADE): Per-field extracted/verified values, evidence snippets, confidence, and verification status.
+- **`bill_audit_logs`** (`submission_id → bill_submissions.id` CASCADE): Immutable audit trail of uploads, OCR runs, AI extractions, user edits, and confirmations.
+- **`bill_provider_configs`**: Prioritized Indian (`BESCOM`, `MESCOM`, `HESCOM`, `GESCOM`, `CESC_KA`) and international provider configurations.

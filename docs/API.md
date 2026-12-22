@@ -36,4 +36,15 @@ Interactive OpenAPI/Swagger documentation is available at `http://127.0.0.1:8000
 | `POST` | `/api/v1/datasets/{id}/reports/generate` | Async (`202`) generation of PDF, Markdown, or CSV exports |
 | `GET` | `/api/v1/datasets/{id}/reports` | List generated report artifacts |
 | `GET` | `/api/v1/reports/{report_id}/download` | Download generated report file |
+| `POST` | `/api/v1/datasets/manual` | (`All Roles`) Enter manual electricity readings directly without CSV |
+| `POST` | `/api/v1/bills/upload` | (`All Roles`) Upload electricity bill (PDF/JPG/JPEG/PNG) and run async OCR + AI extraction |
+| `GET` | `/api/v1/bills/{id}/status` | Poll bill OCR/AI processing status and data quality |
+| `GET` | `/api/v1/bills/{id}/extraction` | Retrieve masked OCR preview, structured extracted fields, confidence & warnings |
+| `PUT` | `/api/v1/bills/{id}/review` | Submit user corrections before confirmation |
+| `POST` | `/api/v1/bills/{id}/confirm` | Confirm and save verified billing data into the monthly billing ledger |
+| `GET` | `/api/v1/bills/history` | List bill submissions (Viewer: own bills; Operator/Admin: all bills) |
+| `GET` | `/api/v1/bills/{id}/document` | Private authenticated document preview PNG |
+| `GET` | `/api/v1/bills/analytics/summary` | Verified monthly billing analytics (kept separate from hourly interval data) |
+| `GET` | `/api/v1/bills/settings/providers` | (`Admin`) List prioritized electricity providers (BESCOM, MESCOM, HESCOM, GESCOM, CESC Karnataka, etc.) |
+| `PUT` | `/api/v1/bills/settings` | (`Admin`) Update retention days & upload size limits |
 | `GET` | `/api/v1/jobs/{job_id}` | Poll asynchronous background job status, progress %, and result |

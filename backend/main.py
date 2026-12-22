@@ -18,6 +18,7 @@ from backend.api.v1 import (
     analytics,
     anomalies,
     auth,
+    bills,
     carbon,
     copilot,
     datasets,
@@ -38,6 +39,7 @@ from backend.db.session import SessionLocal, init_db
 from backend.schemas.ml import TrainForecastRequest
 from backend.schemas.phase4 import OptimizationRequest
 from backend.services.anomaly_service import detect_and_persist_anomalies
+from backend.services.bill_service import seed_bill_providers
 from backend.services.ingestion_service import (
     ensure_sample_csv_exists,
     persist_ingested_dataset,
@@ -51,6 +53,7 @@ def bootstrap_initial_dataset() -> None:
     ensure_sample_csv_exists()
     with SessionLocal() as db:
         seed_default_users(db)
+        seed_bill_providers(db)
         ds = db.scalars(select(Dataset).order_by(Dataset.id)).first()
         if ds is None and settings.sample_csv_path.exists():
             raw_df = pd.read_csv(settings.sample_csv_path)
@@ -108,6 +111,7 @@ async def lifespan(_app: FastAPI):
     init_db()
     with SessionLocal() as db:
         seed_default_users(db)
+        seed_bill_providers(db)
     threading.Thread(target=_bootstrap_in_background, daemon=True).start()
     logger.info("GridSense AI backend started")
     yield
@@ -174,6 +178,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(datasets.router)
+    app.include_router(bills.router)
     app.include_router(jobs.router)
     app.include_router(analytics.router)
     app.include_router(twin.router)

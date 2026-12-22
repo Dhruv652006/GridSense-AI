@@ -359,3 +359,142 @@ class User(Base):
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("idx_users_username", "username"),)
+
+
+class BillSubmission(Base):
+    """Electricity bill submission metadata, status, and verified summary columns."""
+
+    __tablename__ = "bill_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    owner_username: Mapped[str] = mapped_column(String(64), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    secure_file_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    bill_fingerprint: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    duplicate_of_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    job_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+    status: Mapped[str] = mapped_column(String(32), default="Uploaded", nullable=False)
+    data_quality: Mapped[str] = mapped_column(String(32), default="Needs attention", nullable=False)
+
+    # Verified / latest summary fields (confirmed bills feed monthly billing analytics)
+    provider_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    state_region: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    tariff_category: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    bill_id_masked: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    billing_start_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    billing_end_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    billing_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    total_kwh: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    total_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    currency: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+
+    ocr_engine: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    ai_engine: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    extraction: Mapped[Optional["BillExtraction"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", uselist=False
+    )
+    field_verifications: Mapped[List["BillFieldVerification"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan"
+    )
+    audit_logs: Mapped[List["BillAuditLog"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        Index("idx_bills_user_submitted", "user_id", "submitted_at"),
+        Index("idx_bills_sha256", "file_sha256"),
+        Index("idx_bills_fingerprint", "bill_fingerprint"),
+        Index("idx_bills_status", "status"),
+    )
+
+
+class BillExtraction(Base):
+    """Stores masked/encrypted OCR output, structured AI extraction JSON & user review edits."""
+
+    __tablename__ = "bill_extractions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("bill_submissions.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    masked_ocr_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    preprocessing_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    extracted_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    reviewed_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    validation_warnings_json: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
+    overall_confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    submission: Mapped["BillSubmission"] = relationship(back_populates="extraction")
+
+
+class BillFieldVerification(Base):
+    """Field-level extraction confidence, evidence, and verification status."""
+
+    __tablename__ = "bill_field_verifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("bill_submissions.id", ondelete="CASCADE"), nullable=False
+    )
+    section: Mapped[str] = mapped_column(String(32), nullable=False)
+    field_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    extracted_value: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    verified_value: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    evidence: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(32), default="missing", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    submission: Mapped["BillSubmission"] = relationship(back_populates="field_verifications")
+
+    __table_args__ = (Index("idx_bill_fields_sub", "submission_id", "section"),)
+
+
+class BillAuditLog(Base):
+    """Immutable audit log for bill uploads, OCR/AI runs, corrections, and confirmations."""
+
+    __tablename__ = "bill_audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("bill_submissions.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_username: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    details_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    submission: Mapped["BillSubmission"] = relationship(back_populates="audit_logs")
+
+    __table_args__ = (Index("idx_bill_audit_sub", "submission_id", "created_at"),)
+
+
+class BillProviderConfig(Base):
+    """Configurable electricity provider registry (Indian DISCOMs prioritized + global)."""
+
+    __tablename__ = "bill_provider_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    country: Mapped[str] = mapped_column(String(80), nullable=False)
+    state_region: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    default_currency: Mapped[str] = mapped_column(String(16), default="INR", nullable=False)
+    priority_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

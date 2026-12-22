@@ -38,6 +38,9 @@ def test_all_ten_frontend_views_import_cleanly() -> None:
         "frontend.views.model_observatory",
         "frontend.views.reports_center",
         "frontend.views.access_control",
+        "frontend.views.bill_scanner",
+        "frontend.views.energy_insights",
+        "frontend.views.save_energy",
     ]
     for mod_name in view_modules:
         mod = importlib.import_module(mod_name)

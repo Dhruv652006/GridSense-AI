@@ -6,12 +6,13 @@ from typing import Any, Dict, List
 
 from sqlalchemy.orm import Session
 
-from backend.db.models import CopilotMessage, Dataset
+from backend.db.models import BillSubmission, CopilotMessage, Dataset
 from backend.db.repositories import (
     get_active_model_version,
     get_anomalies_paginated,
     get_latest_optimization_run,
 )
+from sqlalchemy import desc, select
 from backend.services.analytics_service import build_command_overview, build_energy_analytics
 from backend.services.carbon_service import compute_carbon_report
 
@@ -112,6 +113,42 @@ def ask_copilot(db: Session, dataset: Dataset, question: str) -> CopilotMessage:
         )
         structured["zone_emissions"] = carbon["zone_emissions"][:5]
         citations.append({"source": "carbon_configs", "method": carbon["config"]["accounting_method"]})
+
+    elif any(w in q for w in ("bill", "bescom", "mescom", "hescom", "gescom", "cesc", "invoice", "monthly")):
+        confirmed_bills = list(
+            db.scalars(
+                select(BillSubmission)
+                .where(BillSubmission.status == "Confirmed")
+                .order_by(desc(BillSubmission.billing_end_date), desc(BillSubmission.id))
+                .limit(10)
+            ).all()
+        )
+        if not confirmed_bills:
+            sections.append(
+                "No verified electricity bills have been confirmed yet. Upload and confirm a bill in **Data & Reports → AI Electricity Bill Scanner**."
+            )
+        else:
+            tot_kwh = sum(float(b.total_kwh or 0.0) for b in confirmed_bills)
+            latest_b = confirmed_bills[0]
+            sections.append(
+                f"### Verified Monthly Electricity Bills ({len(confirmed_bills)} confirmed)\n"
+                f"- **Total Verified Billed Usage:** **{tot_kwh:,.1f} kWh**\n"
+                f"- **Latest Confirmed Bill:** `{latest_b.provider_name or 'Provider'}` "
+                f"({latest_b.billing_start_date} to {latest_b.billing_end_date}) — **{latest_b.total_kwh or 0:,.1f} kWh**"
+                + (f" · **{latest_b.currency or ''} {latest_b.total_amount:,.2f}**" if latest_b.total_amount else "")
+                + "\n- *Note: Monthly bills are kept separate from hourly building sensor/interval predictions.*"
+            )
+            structured["confirmed_bills"] = [
+                {
+                    "provider": b.provider_name,
+                    "period": f"{b.billing_start_date} to {b.billing_end_date}",
+                    "kwh": b.total_kwh,
+                    "amount": b.total_amount,
+                    "currency": b.currency,
+                }
+                for b in confirmed_bills[:5]
+            ]
+        citations.append({"source": "bill_submissions", "confirmed_count": len(confirmed_bills)})
 
     elif any(w in q for w in ("zone", "floor", "equipment", "chiller", "hvac", "twin")):
         zones = analytics["zone_comparison"][:5]
